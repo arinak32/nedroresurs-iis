@@ -123,3 +123,22 @@ export async function openFile(url: string, download?: string) {
   else window.open(href, '_blank')
   setTimeout(() => URL.revokeObjectURL(href), 60000)
 }
+
+// ── панель «Обзор» (этап 5)
+export interface Attention { level: 'err' | 'warn'; title: string; text: string; link: string }
+export interface Dashboard {
+  date: string
+  today: { plan_status: 'draft' | 'approved' | null; trips_total: number; planned: number; en_route: number; delivered: number; waiting: number; done_pct: number; km: number; avg_trip_min: number | null; shipped_m3: number }
+  attention: Attention[]
+  big_order: null | { id: number; number: string; client_name: string; product_name: string; volume_m3: number; shipped_m3: number; shipped_pct: number
+    contract_number: string | null; contract_volume: number | null; procurement_no: string | null; address: string | null; distance_km: number | null
+    desired_date: string | null; status: OrderStatus; trips_left: number; amount: number; paid_pct: number }
+  stock: { sites: { name: string; product_name: string; volume_m3: number; capacity_m3: number; fill_pct: number }[]; produced_today: number }
+  sales: { month: string; label: string; volume_m3: number }[]
+  forecast: null | { month: string; plan_m3: number; model: string; mape: number | null; values: { month: string; label: string; value_m3: number }[] }
+  orders_month: { total: number; groups: { key: 'done' | 'in_work' | 'new' | 'cancelled'; count: number; pct: number }[] }
+  production_week: { days: { date: string; volume_m3: number }[]; total: number; change_pct: number | null }
+  fleet: { kinds: { kind: string; label: string; total: number; working: number }[]; off: { id: number; name: string; status: string; until: string | null }[] }
+  next_day: { date: string; orders: number; trucks: number; plan_status: 'draft' | 'approved' | null }
+}
+export interface Sidebar { today: { delivered: number; trips_total: number; km: number; shipped_m3: number }; badges: { orders: number; fleet: number } }

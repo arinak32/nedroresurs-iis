@@ -12,13 +12,14 @@ import { AuthProvider, useAuth } from './auth'
 import Layout, { Head, MENU } from './components/Layout'
 import Login from './pages/Login'
 import Orders from './pages/Orders'
-import Stock, { SiteCards } from './pages/Stock'
+import Stock from './pages/Stock'
 import Trips from './pages/Trips'
 import Fleet from './pages/Fleet'
 import Driver from './pages/Driver'
 import Documents from './pages/Documents'
 import Contracts from './pages/Contracts'
 import Settings from './pages/Settings'
+import Overview from './pages/Overview'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } })
 
@@ -36,11 +37,6 @@ function Soon() {
   const { pathname } = useLocation()
   const item = MENU.find(m => m.to === pathname)
   return <><Head title={item?.label ?? 'Раздел'} /><div className="card">Раздел в разработке — появится на следующих этапах.</div></>
-}
-
-function Overview() {
-  const { user } = useAuth()
-  return <><Head sub="Панель управления" title="Обзор предприятия" /><div className="muted">Здравствуйте, {user?.full_name}. Полная панель показателей появится после модулей рейсов и прогноза.</div><SiteCards /></>
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

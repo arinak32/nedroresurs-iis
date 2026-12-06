@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, type Order, type OrdersPage, type OrderStatus, type Product } from '../api'
 import { useAuth } from '../auth'
 import { Head } from '../components/Layout'
@@ -24,7 +25,10 @@ export default function Orders() {
   const [source, setSource] = useState('')
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<Order | null>(null)
+  const [params, setParams] = useSearchParams()
   const [creating, setCreating] = useState(false)
+  // «Новый заказ +» из карточки «Сегодня» открывает форму сразу
+  useEffect(() => { if (params.get('new')) { setCreating(true); setParams({}, { replace: true }) } }, [params])
   const [err, setErr] = useState('')
   const canEdit = user?.role === 'manager'
 
