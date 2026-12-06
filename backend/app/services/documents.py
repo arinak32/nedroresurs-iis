@@ -3,6 +3,7 @@ import io
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -10,6 +11,7 @@ from num2words import num2words
 from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..models import (Client, ClientAddress, Contract, DeliveryMethod, DocKind, Document, Order, OrderStatus, Product,
                       Quarry, Trip, User, Vehicle)
 from . import pricing, settings_store
@@ -87,7 +89,12 @@ def fmt_num(v) -> str:
     return s[:-3] if s.endswith(",00") else s
 
 
-TEMPLATES.filters.update(money=fmt_money, num=fmt_num, words=amount_in_words,
+def local_time(dt) -> str:
+    """Дата и время по часовому поясу предприятия (сервер в контейнере работает в UTC)."""
+    return dt.astimezone(ZoneInfo(settings.timezone)).strftime("%d.%m.%Y %H:%M") if dt else ""
+
+
+TEMPLATES.filters.update(money=fmt_money, num=fmt_num, words=amount_in_words, dt=local_time,
                          ru_date=lambda d: d.strftime("%d.%m.%Y") if d else "")
 
 
@@ -113,6 +120,8 @@ def _context(db: Session, doc: Document) -> dict:
                 quarry=quarry, address=address, contract=contract, co=company, volume=volume, unit=unit,
                 unit_net=unit_net, net=Decimal(doc.amount) - Decimal(doc.vat), rate=rate, goods=goods, basis=basis,
                 mass_t=(volume * SAND_DENSITY).quantize(Decimal("0.1")),
+                loaded=trip.planned_m3 if trip else volume,  # погружено на карьере (раздел 8 ТН)
+                loaded_mass=((trip.planned_m3 if trip else volume) * SAND_DENSITY).quantize(Decimal("0.1")),
                 due=doc.doc_date + timedelta(days=int(company["invoice_due_days"] or 3)),
                 pickup=order.method == DeliveryMethod.pickup)
 

@@ -118,7 +118,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
             {!quote && !qErr && <div className="muted small">Заполните клиента, вид песка, объём и адрес</div>}
             {qErr && <div className="alert err">{qErr}</div>}
             {quote && <>
-              <div className="kv"><span>{contract ? `Цена по договору № ${contract.number}` : 'Цена песка'}</span><span>{rub(quote.price_m3)}/м³</span></div>
+              <div className="kv"><span>{contract ? 'Цена по договору' : 'Цена песка'}</span><span>{rub(quote.price_m3)}/м³</span></div>
               {f.method === 'delivery' && (contract ? <div className="kv"><span>Доставка</span><span>включена в цену договора</span></div>
                 : <div className="kv"><span>Доставка: {num(Number(quote.distance_km) * 2)} км туда и обратно</span><span>+{rub(quote.delivery_m3)}/м³</span></div>)}
               <div className="kv"><span>Итого за 1 м³</span><span>{rub(quote.unit_total)}</span></div>

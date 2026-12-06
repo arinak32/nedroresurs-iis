@@ -2,10 +2,12 @@
 а также список событий, требующих внимания (ожидание выгрузки, ремонт, сроки договоров, лицензий и оплат)."""
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Date, case, cast, func, select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..models import (Client, ClientAddress, Contract, DeliveryMethod, DocKind, Document, Forecast, ForecastValue,
                       License, MaintenanceRecord, MovementKind, Order, OrderStatus, PlanStatus, Product,
                       ProductionRecord, RoutePlan, StockMovement, StorageSite, Trip, TripStatus, Vehicle, VehicleKind,
@@ -164,54 +166,72 @@ def fleet_summary(db: Session) -> dict:
     return {"kinds": kinds, "off": off}
 
 
+def hhmm(dt: datetime) -> str:
+    return dt.astimezone(ZoneInfo(settings.timezone)).strftime("%H:%M")
+
+
 def attention(db: Session, day: date) -> list[dict]:
-    """События, требующие реакции. level: err — срочно, warn — скоро."""
+    """События, требующие реакции: err — срочно, warn — скоро."""
     items: list[dict] = []
+
+    def add(level: str, title: str, text: str, link: str):
+        items.append({"level": level, "title": title, "text": text, "link": link})
+
     now = datetime.now(timezone.utc)
     plan = today_plan(db, day)
     if plan:
-        for t, o, c in db.execute(select(Trip, Order, Client).join(Order, Order.id == Trip.order_id).join(Client, Client.id == Order.client_id)
-                                  .where(Trip.plan_id == plan.id, Trip.status == TripStatus.en_route, Trip.waiting_until > now)):
-            items.append({"level": "warn", "title": "Ожидание выгрузки", "link": "/trips",
-                          "text": f"Рейс №{t.seq}, {c.name}: ждёт до {t.waiting_until.astimezone().strftime('%H:%M')}"
-                                  f"{' — ' + t.wait_reason if t.wait_reason else ''}"})
-        for t, a in db.execute(select(Trip, ClientAddress).join(Order, Order.id == Trip.order_id).join(ClientAddress, ClientAddress.id == Order.address_id)
-                               .where(Trip.plan_id == plan.id, Trip.status.in_((TripStatus.planned, TripStatus.en_route)), ClientAddress.heavy_restricted)):
-            items.append({"level": "warn", "title": "Ограничение массы", "link": "/trips",
-                          "text": f"Рейс №{t.seq} на {a.address}: маршрут с ограничением, нужен объезд"})
+        active = Trip.status.in_((TripStatus.planned, TripStatus.en_route))
+        waiting = (select(Trip, Client).join(Order, Order.id == Trip.order_id)
+                   .join(Client, Client.id == Order.client_id)
+                   .where(Trip.plan_id == plan.id, Trip.status == TripStatus.en_route,
+                          Trip.waiting_until > now))
+        for t, c in db.execute(waiting):
+            reason = f" — {t.wait_reason}" if t.wait_reason else ""
+            add("warn", "Ожидание выгрузки",
+                f"Рейс №{t.seq}, {c.name}: до {hhmm(t.waiting_until)}{reason}", "/trips")
+        heavy = (select(Trip, ClientAddress).join(Order, Order.id == Trip.order_id)
+                 .join(ClientAddress, ClientAddress.id == Order.address_id)
+                 .where(Trip.plan_id == plan.id, active, ClientAddress.heavy_restricted))
+        for t, a in db.execute(heavy):
+            add("warn", "Ограничение массы",
+                f"Рейс №{t.seq} на {a.address}: нужен объезд", "/trips")
         blocked = fleet.blocked_trips(db, plan)
         if blocked:
-            items.append({"level": "err", "title": "Рейсы на машине в ремонте", "link": "/trips",
-                          "text": f"{len(blocked)} рейс(а) назначены на самосвал не на линии — перенесите их"})
-    for v in db.scalars(select(Vehicle).where(Vehicle.status != VehicleStatus.on_line)):
-        rec = fleet.open_record(db, v)
-        until = f" до {rec.planned_end.strftime('%d.%m')}" if rec and rec.planned_end else ""
-        items.append({"level": "warn", "title": "Ремонт" if v.status == VehicleStatus.repair else "ТО", "link": "/fleet",
-                      "text": f"{v.name}{until}"})
-    for v in db.scalars(select(Vehicle).where(Vehicle.status == VehicleStatus.on_line)):
-        left = fleet.service_left(v)
+            add("err", "Рейсы на машине в ремонте",
+                f"Перенесите рейсы: {len(blocked)}", "/trips")
+    for v in db.scalars(select(Vehicle).order_by(Vehicle.id)):
         unit = "км" if v.kind == VehicleKind.dump_truck else "моточасов"
-        if left < 0:
-            items.append({"level": "err", "title": "ТО просрочено", "link": "/fleet", "text": f"{v.name}: на {-left} {unit}"})
+        left = fleet.service_left(v)
+        if v.status != VehicleStatus.on_line:
+            rec = fleet.open_record(db, v)
+            until = f" до {rec.planned_end:%d.%m}" if rec and rec.planned_end else ""
+            title = "Ремонт" if v.status == VehicleStatus.repair else "ТО"
+            add("warn", title, f"{v.name}{until}", "/fleet")
+        elif left < 0:
+            add("err", "ТО просрочено", f"{v.name}: на {-left} {unit}", "/fleet")
         elif left < v.service_interval * fleet.SOON_SHARE:
-            items.append({"level": "warn", "title": "Скоро ТО", "link": "/fleet", "text": f"{v.name}: через {left} {unit}"})
-    for c, cl in db.execute(select(Contract, Client).join(Client, Client.id == Contract.client_id).where(Contract.date_to >= day)):
+            add("warn", "Скоро ТО", f"{v.name}: через {left} {unit}", "/fleet")
+    open_contracts = (select(Contract, Client).join(Client, Client.id == Contract.client_id)
+                      .where(Contract.date_to >= day))
+    for c, cl in db.execute(open_contracts):
         shipped = contracts.shipped_m3(db, c.id)
         if contracts.status(c, shipped, day) == "expiring":
-            items.append({"level": "warn", "title": "Договор истекает", "link": "/contracts",
-                          "text": f"№ {c.number}, {cl.name}: до {c.date_to.strftime('%d.%m')}, не вывезено {int(c.volume_m3 - shipped)} м³"})
+            who, rest = f"№ {c.number}, {cl.name}", int(c.volume_m3 - shipped)
+            add("warn", "Договор истекает",
+                f"{who}: до {c.date_to:%d.%m}, осталось {rest} м³", "/contracts")
     for lic in db.scalars(select(License)):
         st, days = contracts.license_status(lic, day)
-        if st != "ok":
-            items.append({"level": "err" if st == "expired" else "warn", "title": "Лицензия на недра", "link": "/contracts",
-                          "text": f"{lic.number}: {'истекла' if st == 'expired' else f'осталось {days} дн.'}"})
-    due_days = int(settings_store.get_company(db)["invoice_due_days"] or 3)
-    overdue = db.execute(select(func.count(), func.coalesce(func.sum(Document.amount - Document.paid_amount), 0)).where(
+        if st == "expired":
+            add("err", "Лицензия на недра", f"{lic.number}: срок истёк", "/contracts")
+        elif st == "warn":
+            add("warn", "Лицензия на недра", f"{lic.number}: осталось {days} дн.", "/contracts")
+    due = int(settings_store.get_company(db)["invoice_due_days"] or 3)
+    overdue = db.execute(select(func.count(), func.sum(Document.amount - Document.paid_amount)).where(
         Document.kind == DocKind.invoice, Document.paid_amount < Document.amount,
-        Document.doc_date < day - timedelta(days=due_days))).one()
+        Document.doc_date < day - timedelta(days=due))).one()
     if overdue[0]:
-        items.append({"level": "err", "title": "Просроченные счета", "link": "/documents",
-                      "text": f"{overdue[0]} счёт(а) не оплачены в срок на {int(overdue[1]):,} ₽".replace(",", " ")})
+        debt = f"{int(overdue[1]):,}".replace(",", " ")
+        add("err", "Просроченные счета", f"Не оплачено в срок: {overdue[0]} на {debt} ₽", "/documents")
     items.sort(key=lambda x: x["level"] != "err")
     return items
 

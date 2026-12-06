@@ -17,12 +17,12 @@
       <td>Самосвал {{ vehicle.model if vehicle else '' }}{% if vehicle and vehicle.reg_number %}, рег. номер {{ vehicle.reg_number }}{% endif %}, кузов {{ vehicle.capacity_m3|num if vehicle else '' }} м³; тип владения: собственность</td></tr>
   <tr><td class="sec">8. Приёмка груза</td><td class="sec">9. Переадресовка (при наличии)</td></tr>
   <tr><td>Адрес места погрузки: {{ co.loading_address or (quarry.name if quarry else '') }}<br>
-      Дата и время погрузки: {{ trip.loaded_at.astimezone().strftime('%d.%m.%Y %H:%M') if trip and trip.loaded_at else '' }}<br>
-      Объём {{ volume|num }} м³, масса {{ mass_t|num }} т<br><br>
+      Дата и время погрузки: {{ trip.loaded_at|dt if trip else '' }}<br>
+      Погружено: {{ loaded|num }} м³, масса {{ loaded_mass|num }} т<br><br>
       Грузоотправитель _____________________<br><br>Водитель _____________________</td><td>—</td></tr>
   <tr><td class="sec" colspan="2">10. Выдача груза</td></tr>
   <tr><td colspan="2">Адрес места выгрузки: {{ address.address if address else '' }}<br>
-      Дата и время выгрузки: {{ trip.delivered_at.astimezone().strftime('%d.%m.%Y %H:%M') if trip and trip.delivered_at else '' }}{% if trip and trip.wait_minutes %}; простой у грузополучателя {{ trip.wait_minutes }} мин{% endif %}<br>
+      Дата и время выгрузки: {{ trip.delivered_at|dt if trip else '' }}{% if trip and trip.wait_minutes %}; простой у грузополучателя {{ trip.wait_minutes }} мин{% endif %}<br>
       Выдано: {{ volume|num }} м³, масса {{ mass_t|num }} т<br><br>
       Грузополучатель _____________________ &nbsp;&nbsp; Водитель _____________________</td></tr>
   <tr><td class="sec" colspan="2">11. Отметки грузоотправителей, грузополучателей, перевозчиков (при необходимости)</td></tr>

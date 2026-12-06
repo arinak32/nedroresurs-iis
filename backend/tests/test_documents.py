@@ -133,3 +133,10 @@ def test_new_address_for_existing_client(client, manager):
     assert client.post(f"/api/clients/{c['id']}/addresses", headers=login(client, "buh"), json={"address": "x y z", "distance_km": 1}).status_code == 403
     q = client.get("/api/orders/quote", headers=law, params={"product_id": 1, "volume_m3": 30, "method": "delivery", "address_id": r.json()["id"]}).json()
     assert float(q["delivery_m3"]) == 600  # 50 км туда и обратно → 3 шага по 200 ₽
+
+
+def test_document_time_is_moscow():
+    from datetime import datetime, timezone
+    from app.services.documents import local_time
+    # сервер в контейнере работает в UTC, а в накладной время должно быть московским
+    assert local_time(datetime(2026, 12, 6, 4, 47, tzinfo=timezone.utc)) == "06.12.2026 07:47"
