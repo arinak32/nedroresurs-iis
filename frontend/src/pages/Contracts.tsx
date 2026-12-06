@@ -1,0 +1,202 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { api, openFile, type Client, type Contract, type ContractStatus, type License, type Product, type Quarry } from '../api'
+import { useAuth } from '../auth'
+import { Head } from '../components/Layout'
+import { dateRu, m3, num, plural, rub } from '../format'
+
+export const C_STATUS: Record<ContractStatus, [string, string]> = {
+  active: ['Действует', 'ok'], expiring: ['Истекает', 'warn'], finished: ['Исполнен', 'info'], not_started: ['Не начат', 'sand'],
+}
+const TABS: (ContractStatus | '')[] = ['', 'active', 'expiring', 'finished']
+const pct = (c: Contract) => Math.min(100, Math.round(Number(c.shipped_m3) / Number(c.volume_m3) * 100))
+
+export default function Contracts() {
+  const { user } = useAuth()
+  const canEdit = user?.role === 'lawyer' || user?.role === 'admin'
+  const [tab, setTab] = useState<ContractStatus | ''>('')
+  const [selId, setSelId] = useState<number | null>(null)
+  const [edit, setEdit] = useState<Contract | 'new' | null>(null)
+  const list = useQuery({ queryKey: ['contracts'], queryFn: () => api.get<Contract[]>('/api/contracts'), refetchInterval: 60000 })
+  const lic = useQuery({ queryKey: ['licenses'], queryFn: () => api.get<License[]>('/api/licenses') })
+  const all = list.data ?? []
+  const shown = all.filter(c => !tab || c.status === tab)
+  const sel = all.find(c => c.id === selId)
+  const licWarn = (lic.data ?? []).filter(l => l.status !== 'ok')
+
+  return (
+    <>
+      <Head sub={`${plural(all.filter(c => c.status === 'active' || c.status === 'expiring').length, 'действующий договор', 'действующих договора', 'действующих договоров')}`} title="Договоры">
+        {canEdit && <button className="btn btn-main" onClick={() => setEdit('new')}>Новый договор +</button>}
+      </Head>
+      {licWarn.map(l => <div key={l.id} className={`alert ${l.status === 'expired' ? 'err' : 'warn'}`}>
+        Лицензия {l.number} ({l.quarry_name}) {l.status === 'expired' ? `истекла ${dateRu(l.valid_to)}` : `действует до ${dateRu(l.valid_to)} — осталось ${plural(l.days_left, 'день', 'дня', 'дней')}`}. Подготовьте документы на продление.</div>)}
+      <div className="tabs">
+        {TABS.map(s => <button key={s} className={`tab ${tab === s ? 'on' : ''}`} onClick={() => setTab(s)}>{s ? C_STATUS[s][0] : 'Все'}<small>{s ? all.filter(c => c.status === s).length : all.length}</small></button>)}
+      </div>
+      <div className="row">
+        <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="card" style={{ padding: '10px 12px' }}>
+            {list.isLoading ? <div className="spinner">Загрузка…</div> : shown.length ? (
+              <table className="t">
+                <thead><tr><th>Договор</th><th>Клиент</th><th>Вид песка</th><th style={{ width: 200 }}>Вывезено</th><th>Срок</th><th>Статус</th></tr></thead>
+                <tbody>{shown.map(c => (
+                  <tr key={c.id} className={`click ${selId === c.id ? 'sel' : ''}`} onClick={() => setSelId(c.id)}>
+                    <td><b>№ {c.number}</b><div className="sub">{c.procurement_no ? `закупка № ${c.procurement_no}` : c.signed_date ? `от ${dateRu(c.signed_date)}` : ''}</div></td>
+                    <td>{c.client_name}</td><td>{c.product_name}</td>
+                    <td><div className="small">{num(c.shipped_m3)} из {m3(c.volume_m3)}</div><div className="bar"><div style={{ width: `${pct(c)}%` }} /></div></td>
+                    <td>до {dateRu(c.date_to)}{c.status === 'expiring' && <div className="sub warn-t">{plural(c.days_left, 'день', 'дня', 'дней')}</div>}</td>
+                    <td><span className={`chip ${C_STATUS[c.status][1]}`}>{C_STATUS[c.status][0]}</span></td>
+                  </tr>))}</tbody>
+              </table>
+            ) : <div className="spinner">Договоров нет{canEdit ? ' — добавьте первый кнопкой «Новый договор»' : ''}</div>}
+          </div>
+          <Licenses data={lic.data ?? []} canEdit={canEdit} />
+        </div>
+        {sel && !edit && <Card c={sel} canEdit={canEdit} onEdit={() => setEdit(sel)} />}
+      </div>
+      {edit && <ContractForm c={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onSaved={c => { setEdit(null); setSelId(c.id) }} />}
+    </>
+  )
+}
+
+function Card({ c, canEdit, onEdit }: { c: Contract; canEdit: boolean; onEdit: () => void }) {
+  const [err, setErr] = useState('')
+  const left = Number(c.volume_m3) - Number(c.shipped_m3)
+  return (
+    <div className="card side-card">
+      <div className="head"><h2 className="t">Договор № {c.number}</h2><span className={`chip ${C_STATUS[c.status][1]}`}>{C_STATUS[c.status][0]}</span></div>
+      <div className="muted small">{c.client_name}{c.signed_date ? ` · подписан ${dateRu(c.signed_date)}` : ''}</div>
+      <div className="subform">
+        <div className="kv"><span>Вывезено</span><span>{m3(c.shipped_m3)} из {m3(c.volume_m3)}</span></div>
+        <div className="bar"><div style={{ width: `${pct(c)}%` }} /></div>
+        <div className="kv"><span>Осталось</span><span>{m3(Math.max(0, left))}</span></div>
+      </div>
+      <div className="kv"><span>Вид песка</span><span>{c.product_name}</span></div>
+      <div className="kv"><span>Цена за 1 м³</span><span>{rub(c.price_m3)}</span></div>
+      <div className="kv"><span>Сумма договора</span><span>{rub(c.amount)}</span></div>
+      <div className="kv"><span>Срок поставки</span><span>{dateRu(c.date_from)} — {dateRu(c.date_to)}</span></div>
+      <div className="kv"><span>Получение</span><span>{c.method === 'delivery' ? 'Доставка' : 'Самовывоз'}</span></div>
+      {c.address && <div className="kv"><span>Адрес</span><span>{c.address}</span></div>}
+      {c.procurement_no && <div className="kv"><span>Закупка</span><span>№ {c.procurement_no}</span></div>}
+      {c.payment_terms && <div className="muted small">Оплата: {c.payment_terms}</div>}
+      {c.status === 'expiring' && left > 0 && <div className="alert warn">До окончания {plural(c.days_left, 'день', 'дня', 'дней')}, не вывезено {m3(left)}. Свяжитесь с клиентом или подготовьте допсоглашение о продлении.</div>}
+      <button className="btn btn-dark" onClick={() => openFile(`/api/contracts/${c.id}/pdf`).catch(e => setErr(e.message))}>Печатная форма договора</button>
+      {canEdit && <button className="btn btn-light" onClick={onEdit}>Изменить условия</button>}
+      {err && <div className="alert err">{err}</div>}
+    </div>
+  )
+}
+
+function ContractForm({ c, onClose, onSaved }: { c: Contract | null; onClose: () => void; onSaved: (c: Contract) => void }) {
+  const qc = useQueryClient()
+  const clients = useQuery({ queryKey: ['clients'], queryFn: () => api.get<Client[]>('/api/clients') })
+  const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
+  const today = new Date().toISOString().slice(0, 10)
+  const [f, setF] = useState({
+    client_id: c?.client_id ?? 0, product_id: c?.product_id ?? 1, number: c?.number ?? '', volume_m3: c?.volume_m3 ?? '',
+    price_m3: c?.price_m3 ?? '', date_from: c?.date_from ?? today, date_to: c?.date_to ?? '', signed_date: c?.signed_date ?? today,
+    procurement_no: c?.procurement_no ?? '', method: c?.method ?? 'delivery', address_id: c?.address_id ?? 0, payment_terms: c?.payment_terms ?? '',
+  })
+  const [err, setErr] = useState('')
+  const set = (k: keyof typeof f, v: unknown) => setF(p => ({ ...p, [k]: v }))
+  const client = clients.data?.find(x => x.id === f.client_id)
+  const total = Number(f.volume_m3) * Number(f.price_m3)
+
+  const save = async () => {
+    setErr('')
+    try {
+      const body = { ...f, volume_m3: Number(f.volume_m3), price_m3: Number(f.price_m3), signed_date: f.signed_date || null,
+        procurement_no: f.procurement_no || null, payment_terms: f.payment_terms || null, address_id: f.method === 'delivery' ? f.address_id || null : null }
+      const r = c ? await api.put<Contract>(`/api/contracts/${c.id}`, body) : await api.post<Contract>('/api/contracts', body)
+      qc.invalidateQueries({ queryKey: ['contracts'] })
+      onSaved(r)
+    } catch (e) { setErr((e as Error).message) }
+  }
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="head"><h2 className="t">{c ? `Договор № ${c.number}` : 'Новый договор'}</h2><button className="btn btn-text" onClick={onClose}>Закрыть ✕</button></div>
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="grid2">
+            <div className="field"><label>Номер договора</label><input className="input" value={f.number} onChange={e => set('number', e.target.value)} /></div>
+            <div className="field"><label>Дата подписания</label><input className="input" type="date" value={f.signed_date} onChange={e => set('signed_date', e.target.value)} /></div>
+          </div>
+          <div className="field"><label>Покупатель</label>
+            <select className="input" value={f.client_id} onChange={e => { set('client_id', Number(e.target.value)); set('address_id', clients.data?.find(x => x.id === Number(e.target.value))?.addresses[0]?.id ?? 0) }}>
+              <option value={0}>Выберите клиента</option>
+              {clients.data?.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select></div>
+          <div className="grid3">
+            <div className="field"><label>Вид песка</label>
+              <select className="input" value={f.product_id} onChange={e => set('product_id', Number(e.target.value))}>
+                {products.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select></div>
+            <div className="field"><label>Объём, м³</label><input className="input" type="number" value={f.volume_m3} onChange={e => set('volume_m3', e.target.value)} /></div>
+            <div className="field"><label>Цена за 1 м³ с НДС, ₽</label><input className="input" type="number" value={f.price_m3} onChange={e => set('price_m3', e.target.value)} /></div>
+          </div>
+          <div className="grid3">
+            <div className="field"><label>Поставка с</label><input className="input" type="date" value={f.date_from} onChange={e => set('date_from', e.target.value)} /></div>
+            <div className="field"><label>Поставка по</label><input className="input" type="date" value={f.date_to} onChange={e => set('date_to', e.target.value)} /></div>
+            <div className="field"><label>Номер закупки (если есть)</label><input className="input" value={f.procurement_no} onChange={e => set('procurement_no', e.target.value)} /></div>
+          </div>
+          <div className="tabs">
+            {(['delivery', 'pickup'] as const).map(m => <button key={m} className={`tab ${f.method === m ? 'on' : ''}`} onClick={() => set('method', m)}>{m === 'delivery' ? 'Доставка (цена включает доставку)' : 'Самовывоз'}</button>)}
+          </div>
+          {f.method === 'delivery' && <div className="field"><label>Адрес доставки</label>
+            <select className="input" value={f.address_id} disabled={!client} onChange={e => set('address_id', Number(e.target.value))}>
+              {!client && <option value={0}>Сначала выберите клиента</option>}
+              {client?.addresses.map(a => <option key={a.id} value={a.id}>{a.address} · {num(a.distance_km)} км</option>)}
+            </select></div>}
+          <div className="field"><label>Порядок оплаты (пункт 3.2 договора; пусто — оплата по счёту в течение 5 банковских дней)</label>
+            <textarea className="input" rows={2} value={f.payment_terms} onChange={e => set('payment_terms', e.target.value)} /></div>
+          {total > 0 && <div className="kv"><span>Сумма договора</span><span className="num-l" style={{ fontSize: 22 }}>{rub(total)}</span></div>}
+          {err && <div className="alert err">{err}</div>}
+          <div className="grid2"><button className="btn btn-light" onClick={onClose}>Отмена</button>
+            <button className="btn btn-main" disabled={!f.client_id || !f.number || !f.volume_m3 || !f.price_m3 || !f.date_to} onClick={save}>Сохранить</button></div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Licenses({ data, canEdit }: { data: License[]; canEdit: boolean }) {
+  const qc = useQueryClient()
+  const quarries = useQuery({ queryKey: ['quarries'], queryFn: () => api.get<Quarry[]>('/api/quarries') })
+  const [ed, setEd] = useState<{ id: number | null; quarry_id: number; number: string; valid_to: string } | null>(null)
+  const [err, setErr] = useState('')
+  const save = async () => {
+    setErr('')
+    try {
+      const body = { quarry_id: ed!.quarry_id, number: ed!.number, valid_to: ed!.valid_to }
+      if (ed!.id) await api.put(`/api/licenses/${ed!.id}`, body); else await api.post('/api/licenses', body)
+      qc.invalidateQueries({ queryKey: ['licenses'] }); setEd(null)
+    } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className="card">
+      <div className="head"><h3 className="t">Лицензии на пользование недрами</h3>
+        {canEdit && <button className="btn btn-text" onClick={() => setEd({ id: null, quarry_id: quarries.data?.[0]?.id ?? 0, number: '', valid_to: '' })}>Добавить +</button>}</div>
+      <table className="t" style={{ marginTop: 8 }}>
+        <thead><tr><th>Карьер</th><th>Номер лицензии</th><th>Действует до</th><th>Статус</th>{canEdit && <th />}</tr></thead>
+        <tbody>{data.map(l => (
+          <tr key={l.id}><td>{l.quarry_name}</td><td>{l.number}</td><td>{dateRu(l.valid_to)}</td>
+            <td><span className={`chip ${l.status === 'ok' ? 'ok' : l.status === 'warn' ? 'warn' : 'err'}`}>{l.status === 'ok' ? 'Действует' : l.status === 'warn' ? `${plural(l.days_left, 'день', 'дня', 'дней')}` : 'Истекла'}</span></td>
+            {canEdit && <td><button className="btn btn-text" onClick={() => setEd({ id: l.id, quarry_id: l.quarry_id, number: l.number, valid_to: l.valid_to })}>Изменить</button></td>}</tr>))}</tbody>
+      </table>
+      {ed && <div className="subform" style={{ marginTop: 10 }}>
+        <div className="grid3">
+          <div className="field"><label>Карьер</label><select className="input" value={ed.quarry_id} onChange={e => setEd({ ...ed, quarry_id: Number(e.target.value) })}>
+            {quarries.data?.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}</select></div>
+          <div className="field"><label>Номер</label><input className="input" value={ed.number} onChange={e => setEd({ ...ed, number: e.target.value })} /></div>
+          <div className="field"><label>Действует до</label><input className="input" type="date" value={ed.valid_to} onChange={e => setEd({ ...ed, valid_to: e.target.value })} /></div>
+        </div>
+        {err && <div className="alert err">{err}</div>}
+        <div className="grid2"><button className="btn btn-light" onClick={() => setEd(null)}>Отмена</button>
+          <button className="btn btn-main" disabled={!ed.number || !ed.valid_to} onClick={save}>Сохранить</button></div>
+      </div>}
+      <div className="muted small" style={{ marginTop: 8 }}>Система предупреждает за 180 дней до окончания срока лицензии</div>
+    </div>
+  )
+}

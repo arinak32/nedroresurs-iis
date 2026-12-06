@@ -95,6 +95,18 @@ def seed_demo(db):
         d = provider.distance_km((B_LAT, B_LON), (lat, lon))
         c.addresses = [ClientAddress(address=addr, lat=lat, lon=lon, distance_km=Decimal(str(d)))]
         db.add(c)
+    db.flush()
+    # демонстрационные договоры (условные номера): один действующий по закупке, один истекающий
+    from datetime import timedelta
+    from .models import Contract, DeliveryMethod
+    today = date.today()
+    road, concrete = db.scalars(select(Client).order_by(Client.id)).all()[:2]
+    db.add(Contract(client_id=road.id, product_id=1, number="ДП-2026/014", volume_m3=Decimal(3000), price_m3=Decimal(1150),
+                    date_from=today - timedelta(days=60), date_to=today + timedelta(days=120), signed_date=today - timedelta(days=62),
+                    procurement_no="0127300001126000412", method=DeliveryMethod.delivery, address_id=road.addresses[0].id))
+    db.add(Contract(client_id=concrete.id, product_id=2, number="ДП-2026/009", volume_m3=Decimal(1200), price_m3=Decimal(980),
+                    date_from=today - timedelta(days=150), date_to=today + timedelta(days=9), signed_date=today - timedelta(days=152),
+                    method=DeliveryMethod.pickup, payment_terms="Предоплата 100 % за каждую партию на основании счёта Продавца."))
     for site, vol in zip(db.scalars(select(StorageSite).order_by(StorageSite.id)), (18400, 12900)):
         db.add(StockMovement(site_id=site.id, kind=MovementKind.adjustment, volume_m3=Decimal(vol),
                              comment="Начальный остаток (демонстрационные данные)"))

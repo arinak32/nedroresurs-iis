@@ -27,3 +27,43 @@ def set_values(db: Session, values: dict[str, Decimal]) -> None:
             db.add(Setting(key=key, value=str(value)))
         else:
             row.value = str(value)
+
+
+# ── реквизиты предприятия для печатных форм: вводит администратор, в коде и репозитории их нет
+COMPANY_FIELDS = {
+    "name": "Полное наименование",
+    "short_name": "Краткое наименование",
+    "inn": "ИНН",
+    "kpp": "КПП",
+    "ogrn": "ОГРН",
+    "address": "Юридический адрес",
+    "phone": "Телефон",
+    "email": "Электронная почта",
+    "bank": "Банк",
+    "bik": "БИК",
+    "corr_account": "Корреспондентский счёт",
+    "account": "Расчётный счёт",
+    "director": "Руководитель (ФИО)",
+    "director_gen": "Руководитель в родительном падеже (для договора)",
+    "accountant": "Бухгалтер (ФИО)",
+    "loading_address": "Адрес места погрузки (карьеры)",
+    "invoice_due_days": "Срок оплаты счёта, дней",
+}
+
+
+def get_company(db: Session) -> dict[str, str]:
+    stored = {s.key[3:]: s.value for s in db.query(Setting).filter(Setting.key.like("co_%")).all()}
+    out = {k: stored.get(k, "") for k in COMPANY_FIELDS}
+    out["invoice_due_days"] = out["invoice_due_days"] or "3"
+    return out
+
+
+def set_company(db: Session, values: dict[str, str]) -> None:
+    for key, value in values.items():
+        if key not in COMPANY_FIELDS:
+            raise KeyError(key)
+        row = db.get(Setting, "co_" + key)
+        if row is None:
+            db.add(Setting(key="co_" + key, value=value or ""))
+        else:
+            row.value = value or ""

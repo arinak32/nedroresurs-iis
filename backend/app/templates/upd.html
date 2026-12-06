@@ -1,0 +1,48 @@
+{% extends "_base.html" %}
+{% block page %}A4 landscape{% endblock %}
+{% block body %}
+<table class="nb"><tr>
+  <td style="width:15%; border-right:1.2pt solid #000"><span class="b">Универсальный<br>передаточный<br>документ</span><br><br>Статус: <b style="border:1pt solid #000; padding:1pt 5pt">1</b><br><span class="small">1 — счёт-фактура и передаточный документ (акт)<br>2 — передаточный документ (акт)</span></td>
+  <td>
+    <div><b>Счёт-фактура № {{ doc.number }} от {{ doc.doc_date|ru_date }}</b> (1)<br>Исправление № — от — (1а)</div>
+    <table class="nb small" style="font-size:7pt">
+      <tr><td style="width:32%">Продавец</td><td class="line">{{ co.name }}</td><td style="width:4%">(2)</td></tr>
+      <tr><td>Адрес</td><td class="line">{{ co.address }}</td><td>(2а)</td></tr>
+      <tr><td>ИНН/КПП продавца</td><td class="line">{{ co.inn }}/{{ co.kpp }}</td><td>(2б)</td></tr>
+      <tr><td>Грузоотправитель и его адрес</td><td class="line">он же</td><td>(3)</td></tr>
+      <tr><td>Грузополучатель и его адрес</td><td class="line">{{ client.name }}, {{ address.address if address else (client.legal_address or '') }}</td><td>(4)</td></tr>
+      <tr><td>К платёжно-расчётному документу №</td><td class="line"></td><td>(5)</td></tr>
+      <tr><td>Документ об отгрузке</td><td class="line">№ п/п 1 № {{ doc.number }} от {{ doc.doc_date|ru_date }}</td><td>(5а)</td></tr>
+      <tr><td>Покупатель</td><td class="line">{{ client.name }}</td><td>(6)</td></tr>
+      <tr><td>Адрес</td><td class="line">{{ client.legal_address or '' }}</td><td>(6а)</td></tr>
+      <tr><td>ИНН/КПП покупателя</td><td class="line">{{ client.inn or '' }}{% if client.kpp %}/{{ client.kpp }}{% endif %}</td><td>(6б)</td></tr>
+      <tr><td>Валюта: наименование, код</td><td class="line">Российский рубль, 643</td><td>(7)</td></tr>
+      <tr><td>Идентификатор государственного контракта, договора (соглашения) (при наличии)</td><td class="line">{{ order.procurement_no or (contract.procurement_no if contract and contract.procurement_no else '') }}</td><td>(8)</td></tr>
+    </table>
+  </td></tr></table>
+<table style="margin-top:4pt; font-size:7pt">
+  <tr><th rowspan="2">Код товара</th><th rowspan="2">№ п/п</th><th rowspan="2" style="width:20%">Наименование товара</th><th rowspan="2">Код вида товара</th>
+      <th colspan="2">Единица измерения</th><th rowspan="2">Количество (объём)</th><th rowspan="2">Цена за единицу без налога</th>
+      <th rowspan="2">Стоимость без налога — всего</th><th rowspan="2">В том числе сумма акциза</th><th rowspan="2">Налоговая ставка</th>
+      <th rowspan="2">Сумма налога, предъявляемая покупателю</th><th rowspan="2">Стоимость с налогом — всего</th><th colspan="2">Страна происхождения</th><th rowspan="2">Рег. номер декларации / партии</th></tr>
+  <tr><th>код</th><th>условное обозначение</th><th>цифровой код</th><th>краткое наименование</th></tr>
+  <tr class="c small"><td>А</td><td>1</td><td>1а</td><td>1б</td><td>2</td><td>2а</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td><td>10а</td><td>11</td></tr>
+  <tr><td>—</td><td class="c">1</td><td>{{ goods }}</td><td>—</td><td class="c">113</td><td class="c">м³</td><td class="r">{{ volume|num }}</td>
+      <td class="r">{{ unit_net|money }}</td><td class="r">{{ net|money }}</td><td class="c">без акциза</td><td class="c">{{ rate|num }}%</td>
+      <td class="r">{{ doc.vat|money }}</td><td class="r">{{ doc.amount|money }}</td><td class="c">—</td><td class="c">—</td><td class="c">—</td></tr>
+  <tr class="b"><td colspan="8">Всего к оплате (9)</td><td class="r">{{ net|money }}</td><td class="c" colspan="2">X</td><td class="r">{{ doc.vat|money }}</td><td class="r">{{ doc.amount|money }}</td><td colspan="3"></td></tr>
+</table>
+<table class="nb" style="margin-top:6pt; font-size:7.5pt"><tr>
+  <td style="width:50%">Руководитель организации или иное уполномоченное лицо ________________ {{ co.director }}</td>
+  <td>Главный бухгалтер или иное уполномоченное лицо ________________ {{ co.accountant }}</td></tr></table>
+<table class="nb" style="margin-top:6pt; font-size:7.5pt; border-top:1.2pt solid #000">
+  <tr><td colspan="2">Основание передачи (сдачи) / получения (приёмки): {{ basis }} (8)</td></tr>
+  <tr><td colspan="2">Данные о транспортировке и грузе: транспортная накладная № {{ doc.number }} от {{ doc.doc_date|ru_date }}; навалом, {{ volume|num }} м³ (9)</td></tr>
+  <tr><td style="width:50%; border-right:1.2pt solid #000">Товар (груз) передал / услуги, результаты работ, права сдал<br><br>________________ ________________ {{ co.director }} (10)<br><br>
+      Дата отгрузки, передачи (сдачи) {{ doc.doc_date|ru_date }} (11)<br><br>Ответственный за правильность оформления факта хозяйственной жизни<br>________________ ________________ {{ co.accountant }} (13)<br><br>
+      Наименование экономического субъекта — составителя документа: {{ co.name }}, ИНН/КПП {{ co.inn }}/{{ co.kpp }} (14)</td>
+      <td>Товар (груз) получил / услуги, результаты работ, права принял<br><br>________________ ________________ ________________ (15)<br><br>
+      Дата получения (приёмки) «___» __________ 20__ г. (16)<br><br>Ответственный за правильность оформления факта хозяйственной жизни<br>________________ ________________ ________________ (18)<br><br>
+      Наименование экономического субъекта — составителя документа: {{ client.name }}{% if client.inn %}, ИНН {{ client.inn }}{% endif %} (19)</td></tr>
+</table>
+{% endblock %}

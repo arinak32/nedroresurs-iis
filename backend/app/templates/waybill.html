@@ -1,0 +1,34 @@
+{% extends "_base.html" %}
+{% block body %}
+<div class="small r">Приложение № 4 к Правилам перевозок грузов автомобильным транспортом<br>(в ред. постановления Правительства РФ от 30.11.2021 № 2116)</div>
+<table class="nb" style="margin-top:4pt"><tr>
+  <td style="width:50%"><span style="font-size:12pt" class="b">Транспортная накладная</span><br>Дата {{ doc.doc_date|ru_date }} &nbsp; № {{ doc.number }} &nbsp; Экземпляр № 1</td>
+  <td><span class="b">Заказ (заявка)</span><br>Дата {{ order.created_at.date()|ru_date }} &nbsp; № {{ order.number }}</td></tr></table>
+<table style="margin-top:4pt">
+  <tr><td class="sec" style="width:50%">1. Грузоотправитель</td><td class="sec">2. Грузополучатель</td></tr>
+  <tr><td>{{ co.name }}, ИНН {{ co.inn }}, {{ co.address }}{% if co.phone %}, тел. {{ co.phone }}{% endif %}</td>
+      <td>{{ client.name }}{% if client.inn %}, ИНН {{ client.inn }}{% endif %}{% if client.legal_address %}, {{ client.legal_address }}{% endif %}{% if client.phone %}, тел. {{ client.phone }}{% endif %}<br>Адрес места доставки груза: {{ address.address if address else '—' }}</td></tr>
+  <tr><td class="sec">1а. Заказчик услуг по организации перевозки груза (при наличии)</td><td class="sec">3. Груз</td></tr>
+  <tr><td>—</td><td>{{ goods }}; навалом, без упаковки; объём {{ volume|num }} м³; масса брутто {{ mass_t|num }} т (по насыпной плотности); груз не опасный</td></tr>
+  <tr><td class="sec">4. Сопроводительные документы на груз</td><td class="sec">5. Указания грузоотправителя по особым условиям перевозки</td></tr>
+  <tr><td>УПД № {{ doc.number }} от {{ doc.doc_date|ru_date }}; {{ basis }}</td><td>Маршрут: {{ quarry.name if quarry else 'карьер' }} — {{ address.address if address else '' }}{% if address and address.heavy_restricted %}; учитывать ограничения массы на маршруте{% endif %}</td></tr>
+  <tr><td class="sec">6. Перевозчик</td><td class="sec">7. Транспортное средство</td></tr>
+  <tr><td>{{ co.name }}, ИНН {{ co.inn }}, {{ co.address }}<br>Водитель: {{ driver.full_name if driver else '' }}{% if driver and driver.phone %}, тел. {{ driver.phone }}{% endif %}</td>
+      <td>Самосвал {{ vehicle.model if vehicle else '' }}{% if vehicle and vehicle.reg_number %}, рег. номер {{ vehicle.reg_number }}{% endif %}, кузов {{ vehicle.capacity_m3|num if vehicle else '' }} м³; тип владения: собственность</td></tr>
+  <tr><td class="sec">8. Приёмка груза</td><td class="sec">9. Переадресовка (при наличии)</td></tr>
+  <tr><td>Адрес места погрузки: {{ co.loading_address or (quarry.name if quarry else '') }}<br>
+      Дата и время погрузки: {{ trip.loaded_at.astimezone().strftime('%d.%m.%Y %H:%M') if trip and trip.loaded_at else '' }}<br>
+      Объём {{ volume|num }} м³, масса {{ mass_t|num }} т<br><br>
+      Грузоотправитель _____________________<br><br>Водитель _____________________</td><td>—</td></tr>
+  <tr><td class="sec" colspan="2">10. Выдача груза</td></tr>
+  <tr><td colspan="2">Адрес места выгрузки: {{ address.address if address else '' }}<br>
+      Дата и время выгрузки: {{ trip.delivered_at.astimezone().strftime('%d.%m.%Y %H:%M') if trip and trip.delivered_at else '' }}{% if trip and trip.wait_minutes %}; простой у грузополучателя {{ trip.wait_minutes }} мин{% endif %}<br>
+      Выдано: {{ volume|num }} м³, масса {{ mass_t|num }} т<br><br>
+      Грузополучатель _____________________ &nbsp;&nbsp; Водитель _____________________</td></tr>
+  <tr><td class="sec" colspan="2">11. Отметки грузоотправителей, грузополучателей, перевозчиков (при необходимости)</td></tr>
+  <tr><td colspan="2" style="height:24pt">{% if trip and trip.actual_m3 and trip.actual_m3 < trip.planned_m3 %}Принято частично: {{ trip.actual_m3|num }} из {{ trip.planned_m3|num }} м³{% endif %}</td></tr>
+  <tr><td class="sec" colspan="2">12. Стоимость перевозки груза (установленная плата) в рублях (при необходимости)</td></tr>
+  <tr><td colspan="2">Стоимость доставки включена в цену товара{% if order.delivery_m3 > 0 %}: {{ order.delivery_m3|money }} руб. за 1 м³{% endif %}</td></tr>
+</table>
+<p class="small">Печатная форма. С 1 сентября 2026 г. транспортная накладная оформляется в электронном виде через оператора ИС ЭПД.</p>
+{% endblock %}

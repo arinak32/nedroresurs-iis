@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { api, type Client, type Order, type Product, type Quote } from '../api'
+import { api, type Client, type Contract, type Order, type Product, type Quote } from '../api'
 import { m3, num, rub } from '../format'
 
 // Окно регистрации заказа: цена и остаток пересчитываются при каждом изменении (вариант использования «include»)
@@ -9,16 +9,26 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
   const clients = useQuery({ queryKey: ['clients'], queryFn: () => api.get<Client[]>('/api/clients') })
   const products = useQuery({ queryKey: ['products'], queryFn: () => api.get<Product[]>('/api/products') })
   const [f, setF] = useState({ client_id: 0, product_id: 0, volume_m3: '', method: 'delivery' as 'delivery' | 'pickup',
-    address_id: 0, desired_date: '', source: 'phone' as 'phone' | 'etp', procurement_no: '' })
+    address_id: 0, desired_date: '', source: 'phone' as 'phone' | 'etp', procurement_no: '', contract_id: 0 })
   const [quote, setQuote] = useState<Quote | null>(null)
   const [qErr, setQErr] = useState('')
   const [err, setErr] = useState('')
   const [newClient, setNewClient] = useState(false)
   const set = (k: keyof typeof f, v: unknown) => setF(p => ({ ...p, [k]: v }))
   const client = clients.data?.find(c => c.id === f.client_id)
+  // действующие договоры клиента: при выборе договора цена, вид песка и адрес берутся из него
+  const contracts = useQuery({ queryKey: ['contracts', 'client', f.client_id], enabled: !!f.client_id,
+    queryFn: () => api.get<Contract[]>('/api/contracts', { client_id: f.client_id }) })
+  const open = (contracts.data ?? []).filter(c => c.status === 'active' || c.status === 'expiring')
+  const contract = open.find(c => c.id === f.contract_id)
+  const pickContract = (id: number) => {
+    const c = open.find(x => x.id === id)
+    setF(p => c ? { ...p, contract_id: id, product_id: c.product_id, method: c.method, address_id: c.address_id ?? 0,
+      source: c.procurement_no ? 'etp' : p.source, procurement_no: c.procurement_no ?? p.procurement_no } : { ...p, contract_id: 0 })
+  }
 
   useEffect(() => { if (products.data && !f.product_id) set('product_id', products.data[0].id) }, [products.data])
-  useEffect(() => { if (client && f.method === 'delivery') set('address_id', client.addresses[0]?.id ?? 0) }, [f.client_id])
+  useEffect(() => { set('contract_id', 0); if (client && f.method === 'delivery') set('address_id', client.addresses[0]?.id ?? 0) }, [f.client_id])
 
   // пересчёт цены
   useEffect(() => {
@@ -27,18 +37,18 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
     if (!f.product_id || !v || (f.method === 'delivery' && !f.address_id)) return
     const t = setTimeout(() => {
       api.get<Quote>('/api/orders/quote', { product_id: f.product_id, volume_m3: v, method: f.method,
-        address_id: f.method === 'delivery' ? f.address_id : undefined, client_id: f.client_id || undefined })
+        address_id: f.method === 'delivery' ? f.address_id : undefined, client_id: f.client_id || undefined, contract_id: f.contract_id || undefined })
         .then(setQuote).catch(e => setQErr(e.message))
     }, 250)
     return () => clearTimeout(t)
-  }, [f.product_id, f.volume_m3, f.method, f.address_id, f.client_id])
+  }, [f.product_id, f.volume_m3, f.method, f.address_id, f.client_id, f.contract_id])
 
   const save = async () => {
     setErr('')
     try {
       const o = await api.post<Order>('/api/orders', { ...f, volume_m3: Number(f.volume_m3),
         address_id: f.method === 'delivery' ? f.address_id : null, desired_date: f.desired_date || null,
-        procurement_no: f.source === 'etp' ? f.procurement_no : null })
+        procurement_no: f.source === 'etp' ? f.procurement_no : null, contract_id: f.contract_id || null })
       qc.invalidateQueries({ queryKey: ['orders'] })
       onCreated(o)
     } catch (e) { setErr((e as Error).message) }
@@ -59,9 +69,16 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
                 <button className="btn btn-light" onClick={() => setNewClient(true)}>+ Новый</button>
               </div>
             </div>
+            {f.client_id > 0 && open.length > 0 && (
+              <div className="field"><label>Договор</label>
+                <select className="input" value={f.contract_id} onChange={e => pickContract(Number(e.target.value))}>
+                  <option value={0}>Без договора — по счёту</option>
+                  {open.map(c => <option key={c.id} value={c.id}>№ {c.number} · {c.product_name} · осталось {num(Number(c.volume_m3) - Number(c.shipped_m3))} м³</option>)}
+                </select></div>
+            )}
             <div className="grid2">
               <div className="field"><label>Вид песка</label>
-                <select className="input" value={f.product_id} onChange={e => set('product_id', Number(e.target.value))}>
+                <select className="input" value={f.product_id} disabled={!!contract} onChange={e => set('product_id', Number(e.target.value))}>
                   {products.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select></div>
               <div className="field"><label>Объём, м³</label>
@@ -96,8 +113,9 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
             {!quote && !qErr && <div className="muted small">Заполните клиента, вид песка, объём и адрес</div>}
             {qErr && <div className="alert err">{qErr}</div>}
             {quote && <>
-              <div className="kv"><span>Цена песка</span><span>{rub(quote.price_m3)}/м³</span></div>
-              {f.method === 'delivery' && <div className="kv"><span>Доставка: {num(Number(quote.distance_km) * 2)} км туда и обратно</span><span>+{rub(quote.delivery_m3)}/м³</span></div>}
+              <div className="kv"><span>{contract ? `Цена по договору № ${contract.number}` : 'Цена песка'}</span><span>{rub(quote.price_m3)}/м³</span></div>
+              {f.method === 'delivery' && (contract ? <div className="kv"><span>Доставка</span><span>включена в цену договора</span></div>
+                : <div className="kv"><span>Доставка: {num(Number(quote.distance_km) * 2)} км туда и обратно</span><span>+{rub(quote.delivery_m3)}/м³</span></div>)}
               <div className="kv"><span>Итого за 1 м³</span><span>{rub(quote.unit_total)}</span></div>
               <div style={{ borderTop: '1px solid var(--line)', margin: '6px 0' }} />
               <div className="kv"><span>Сумма заказа</span><span className="num-l">{rub(quote.amount)}</span></div>

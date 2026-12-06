@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Product, Quarry, Role, StorageSite
-from ..schemas import ProductOut, QuarryOut, SiteOut, Tariffs
+from ..schemas import Company, ProductOut, QuarryOut, SiteOut, Tariffs
 from ..security import STOCK_READ, current_user, require
 from ..services import settings_store, stock
 
@@ -48,3 +48,16 @@ def put_tariffs(data: Tariffs, db: Session = Depends(get_db)):
             product.price_m3 = price
     db.commit()
     return get_tariffs(db)
+
+
+@router.get("/settings/company", response_model=Company, summary="Реквизиты предприятия",
+            dependencies=[Depends(require(Role.director, Role.manager, Role.accountant, Role.lawyer, Role.admin))])
+def get_company(db: Session = Depends(get_db)):
+    return Company(**settings_store.get_company(db))
+
+
+@router.put("/settings/company", response_model=Company, dependencies=[Depends(require(Role.admin))])
+def put_company(data: Company, db: Session = Depends(get_db)):
+    settings_store.set_company(db, data.model_dump())
+    db.commit()
+    return get_company(db)

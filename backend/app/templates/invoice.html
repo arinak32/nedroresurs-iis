@@ -1,0 +1,35 @@
+{% extends "_base.html" %}
+{% block body %}
+<table style="width:85%; margin-left:7%">
+  <tr><td colspan="2" rowspan="2" style="width:58%">{{ co.bank }}<div class="small" style="margin-top:6pt">Банк получателя</div></td>
+      <td style="width:10%">БИК</td><td>{{ co.bik }}</td></tr>
+  <tr><td>Сч. №</td><td>{{ co.corr_account }}</td></tr>
+  <tr><td>ИНН {{ co.inn }}</td><td>КПП {{ co.kpp }}</td><td rowspan="2">Сч. №</td><td rowspan="2">{{ co.account }}</td></tr>
+  <tr><td colspan="2">{{ co.name }}<div class="small" style="margin-top:6pt">Получатель</div></td></tr>
+</table>
+<h1 style="font-size:16pt; border-bottom:2pt solid #000; padding-bottom:4pt; margin-top:14pt">Счёт на оплату № {{ doc.number }} от {{ doc.doc_date|ru_date }} г.</h1>
+<table class="nb" style="margin-top:6pt">
+  <tr><td style="width:18%">Поставщик<br>(Исполнитель):</td><td class="b">{{ co.name }}, ИНН {{ co.inn }}, КПП {{ co.kpp }}, {{ co.address }}{% if co.phone %}, тел. {{ co.phone }}{% endif %}</td></tr>
+  <tr><td>Покупатель<br>(Заказчик):</td><td class="b">{{ client.name }}{% if client.inn %}, ИНН {{ client.inn }}{% endif %}{% if client.kpp %}, КПП {{ client.kpp }}{% endif %}{% if client.legal_address %}, {{ client.legal_address }}{% endif %}</td></tr>
+  <tr><td>Основание:</td><td>{{ basis }}</td></tr>
+</table>
+<table style="margin-top:8pt">
+  <tr><th style="width:5%">№</th><th>Товары (работы, услуги)</th><th style="width:10%">Кол-во</th><th style="width:6%">Ед.</th><th style="width:13%">Цена</th><th style="width:15%">Сумма</th></tr>
+  <tr><td class="c">1</td><td>{{ goods }}{% if address %}, адрес доставки: {{ address.address }}{% endif %}</td><td class="r">{{ volume|num }}</td><td class="c">м³</td><td class="r">{{ unit|money }}</td><td class="r">{{ doc.amount|money }}</td></tr>
+</table>
+<table class="nb" style="width:45%; margin-left:55%; margin-top:4pt">
+  <tr><td class="r b">Итого:</td><td class="r b" style="width:40%">{{ doc.amount|money }}</td></tr>
+  <tr><td class="r b">В том числе НДС {{ rate|num }}%:</td><td class="r b">{{ doc.vat|money }}</td></tr>
+  <tr><td class="r b">Всего к оплате:</td><td class="r b">{{ doc.amount|money }}</td></tr>
+</table>
+<p>Всего наименований 1, на сумму {{ doc.amount|money }} руб.<br><b>{{ doc.amount|words }}</b></p>
+<p style="margin-top:12pt">Оплатить не позднее {{ due|ru_date }}<br>
+Оплата данного счёта означает согласие с условиями поставки товара.<br>
+Уведомление об оплате обязательно, в противном случае не гарантируется наличие товара на складе.<br>
+{% if pickup %}Товар отпускается по факту прихода денег на р/с Поставщика, самовывозом, при наличии доверенности и паспорта.
+{% else %}Товар доставляется транспортом Поставщика по указанному адресу после поступления оплаты; стоимость доставки включена в цену.{% endif %}</p>
+<div style="border-bottom:2pt solid #000; margin:8pt 0 14pt"></div>
+<table class="sign"><tr>
+  <td class="b" style="width:13%">Руководитель</td><td class="line" style="width:22%"></td><td style="width:17%">{{ co.director }}</td>
+  <td class="b" style="width:11%">Бухгалтер</td><td class="line" style="width:20%"></td><td>{{ co.accountant }}</td></tr></table>
+{% endblock %}

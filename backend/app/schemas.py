@@ -76,6 +76,7 @@ class ClientIn(BaseModel):
     client_type: ClientType = ClientType.other
     phone: str | None = None
     email: str | None = None
+    legal_address: str | None = None
     addresses: list[AddressIn] = []
 
 
@@ -85,6 +86,8 @@ class ClientOut(ORM):
     inn: str | None
     client_type: ClientType
     phone: str | None
+    kpp: str | None = None
+    legal_address: str | None = None
     addresses: list[AddressOut]
 
 
@@ -296,3 +299,109 @@ class DriverDay(BaseModel):
     vehicle_model: str | None
     plan_date: date
     trips: list[TripOut]
+
+
+class ContractIn(BaseModel):
+    client_id: int
+    product_id: int
+    number: str = Field(min_length=1, max_length=50)
+    volume_m3: Decimal = Field(gt=0)
+    price_m3: Decimal = Field(gt=0)
+    date_from: date
+    date_to: date
+    signed_date: date | None = None
+    procurement_no: str | None = None
+    method: DeliveryMethod = DeliveryMethod.delivery
+    address_id: int | None = None
+    payment_terms: str | None = None
+
+
+class ContractOut(BaseModel):
+    id: int
+    number: str
+    client_id: int
+    client_name: str
+    product_id: int
+    product_name: str
+    volume_m3: Decimal
+    price_m3: Decimal
+    amount: Decimal
+    shipped_m3: Decimal
+    date_from: date
+    date_to: date
+    signed_date: date | None
+    procurement_no: str | None
+    method: DeliveryMethod
+    address_id: int | None
+    address: str | None
+    payment_terms: str | None
+    status: str
+    days_left: int
+
+
+class LicenseIn(BaseModel):
+    quarry_id: int
+    number: str = Field(min_length=1, max_length=50)
+    valid_to: date
+
+
+class LicenseOut(BaseModel):
+    id: int
+    quarry_id: int
+    quarry_name: str
+    number: str
+    valid_to: date
+    status: str
+    days_left: int
+
+
+class DocumentOut(BaseModel):
+    id: int
+    kind: str
+    number: str
+    doc_date: date
+    order_id: int
+    order_number: str
+    client_name: str
+    trip_id: int | None
+    volume_m3: Decimal | None
+    amount: Decimal
+    vat: Decimal
+    paid_amount: Decimal
+    paid_at: date | None
+    payment: str          # paid / partial / unpaid / none (для ТН)
+
+
+class DocumentsPage(BaseModel):
+    items: list[DocumentOut]
+    total: int
+    counts: dict[str, int]
+    month_issued: Decimal
+    month_paid: Decimal
+    month_unpaid: Decimal
+    unpaid_count: int
+
+
+class PaymentIn(BaseModel):
+    amount: Decimal = Field(gt=0)
+    paid_on: date | None = None
+
+
+class Company(BaseModel):
+    name: str = ""
+    short_name: str = ""
+    inn: str = Field(default="", pattern=r"^(\d{10}|\d{12})?$")
+    kpp: str = Field(default="", pattern=r"^(\d{9})?$")
+    ogrn: str = Field(default="", pattern=r"^(\d{13}|\d{15})?$")
+    address: str = ""
+    phone: str = ""
+    email: str = ""
+    bank: str = ""
+    bik: str = Field(default="", pattern=r"^(\d{9})?$")
+    corr_account: str = Field(default="", pattern=r"^(\d{20})?$")
+    account: str = Field(default="", pattern=r"^(\d{20})?$")
+    director: str = ""
+    director_gen: str = ""
+    accountant: str = ""
+    loading_address: str = ""
+    invoice_due_days: str = Field(default="3", pattern=r"^\d{1,3}$")

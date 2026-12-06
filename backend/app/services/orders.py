@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (Client, ClientAddress, Contract, DeliveryMethod, MovementKind, Order, OrderStatus, Product,
                       User)
-from . import pricing, settings_store, stock
+from . import documents, pricing, settings_store, stock
 
 S = OrderStatus
 # действие → (из каких статусов, в какой статус)
@@ -89,6 +89,10 @@ def change_status(db: Session, order: Order, action: str) -> Order:
         site = stock.site_for_product(db, order.product_id)
         stock.add_movement(db, site.id, MovementKind.shipment, -Decimal(order.volume_m3), order_id=order.id,
                            comment=f"Самовывоз по заказу {order.number}")
+    if action == "issue_invoice":
+        documents.create_invoice(db, order)
+    if action == "mark_paid":
+        documents.mark_invoice_paid(db, order)
     order.status = target
     return order
 

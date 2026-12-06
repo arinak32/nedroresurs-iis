@@ -106,7 +106,7 @@ class Setting(Base):
     """Параметры тарифа и системы: ключ — значение (шаг тарифа, надбавка, НДС, вместимость самосвала)."""
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(50), primary_key=True)
-    value: Mapped[str] = mapped_column(String(200))
+    value: Mapped[str] = mapped_column(String(300))
 
 
 class Product(Base):
@@ -181,6 +181,7 @@ class Client(Base):
     client_type: Mapped[ClientType] = mapped_column(pg_enum(ClientType, "client_type"), default=ClientType.other)
     phone: Mapped[str | None] = mapped_column(String(30))
     email: Mapped[str | None] = mapped_column(String(100))
+    legal_address: Mapped[str | None] = mapped_column(String(300))  # для счёта, УПД и договора
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     addresses: Mapped[list["ClientAddress"]] = relationship(back_populates="client", order_by="ClientAddress.id")
 
@@ -208,8 +209,13 @@ class Contract(Base):
     date_from: Mapped[date] = mapped_column(Date)
     date_to: Mapped[date] = mapped_column(Date)
     procurement_no: Mapped[str | None] = mapped_column(String(50))
+    signed_date: Mapped[date | None] = mapped_column(Date)
+    method: Mapped[DeliveryMethod] = mapped_column(pg_enum(DeliveryMethod, "delivery_method"), default=DeliveryMethod.delivery)
+    address_id: Mapped[int | None] = mapped_column(ForeignKey("client_addresses.id"))
+    payment_terms: Mapped[str | None] = mapped_column(Text)
     client: Mapped[Client] = relationship()
     product: Mapped[Product] = relationship()
+    address: Mapped["ClientAddress | None"] = relationship()
 
 
 class Order(Base):
@@ -319,6 +325,8 @@ class Document(Base):
     amount: Mapped[Decimal] = mapped_column(MONEY)
     vat: Mapped[Decimal] = mapped_column(MONEY)
     paid_amount: Mapped[Decimal] = mapped_column(MONEY, default=0)
+    paid_at: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Forecast(Base):

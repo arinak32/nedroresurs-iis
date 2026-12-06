@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-secret-change-me-dev-secret-change-me"
     jwt_hours: int = 12  # срок действия токена = длительность смены
     seed_password: str | None = None
+    frontend_url: str = "http://localhost:8080"
     # стоянка самосвалов у карьеров (пос. Свень, Брянский район) — точка отсчёта расстояний
     base_lat: float = 53.105
     base_lon: float = 34.303

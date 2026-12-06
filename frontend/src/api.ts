@@ -90,3 +90,36 @@ export interface Vehicle {
   driver_id: number | null; driver_name: string | null; current: Maintenance | null; history: Maintenance[]
 }
 export interface DriverShort { id: number; full_name: string; vehicle_name: string | null }
+
+// ── договоры, лицензии, документы, реквизиты (этап 4)
+export type ContractStatus = 'active' | 'expiring' | 'finished' | 'not_started'
+export interface Contract {
+  id: number; number: string; client_id: number; client_name: string; product_id: number; product_name: string
+  volume_m3: string; price_m3: string; amount: string; shipped_m3: string; date_from: string; date_to: string
+  signed_date: string | null; procurement_no: string | null; method: 'delivery' | 'pickup'; address_id: number | null
+  address: string | null; payment_terms: string | null; status: ContractStatus; days_left: number
+}
+export interface License { id: number; quarry_id: number; quarry_name: string; number: string; valid_to: string; status: 'ok' | 'warn' | 'expired'; days_left: number }
+export type DocKind = 'invoice' | 'waybill' | 'upd'
+export interface Doc {
+  id: number; kind: DocKind; number: string; doc_date: string; order_id: number; order_number: string; client_name: string
+  trip_id: number | null; volume_m3: string | null; amount: string; vat: string; paid_amount: string; paid_at: string | null
+  payment: 'paid' | 'partial' | 'unpaid' | 'none'
+}
+export interface DocsPage { items: Doc[]; total: number; counts: Partial<Record<DocKind, number>>; month_issued: string; month_paid: string; month_unpaid: string; unpaid_count: number }
+export interface Company {
+  name: string; short_name: string; inn: string; kpp: string; ogrn: string; address: string; phone: string; email: string
+  bank: string; bik: string; corr_account: string; account: string; director: string; director_gen: string; accountant: string
+  loading_address: string; invoice_due_days: string
+}
+export interface Tariffs { delivery_step_km: string; delivery_step_price: string; vat_rate: string; truck_capacity_m3: string; prices: Record<string, string> }
+
+// открыть PDF с сервера (с токеном) в новой вкладке или скачать файл
+export async function openFile(url: string, download?: string) {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token.get()}` } })
+  if (!res.ok) throw new ApiError(res.status, 'Не удалось получить файл')
+  const href = URL.createObjectURL(await res.blob())
+  if (download) { const a = document.createElement('a'); a.href = href; a.download = download; a.click() }
+  else window.open(href, '_blank')
+  setTimeout(() => URL.revokeObjectURL(href), 60000)
+}

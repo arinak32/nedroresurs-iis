@@ -16,6 +16,9 @@ import Stock, { SiteCards } from './pages/Stock'
 import Trips from './pages/Trips'
 import Fleet from './pages/Fleet'
 import Driver from './pages/Driver'
+import Documents from './pages/Documents'
+import Contracts from './pages/Contracts'
+import Settings from './pages/Settings'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } })
 
@@ -54,6 +57,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="stock" element={<Stock />} />
               <Route path="trips" element={<Trips />} />
               <Route path="fleet" element={<Fleet />} />
+              <Route path="documents" element={<Documents />} />
+              <Route path="contracts" element={<Contracts />} />
+              <Route path="settings" element={<Settings />} />
               <Route path="*" element={<Soon />} />
             </Route>
           </Routes>

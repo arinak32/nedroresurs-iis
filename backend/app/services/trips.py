@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (DeliveryMethod, DocKind, Document, MovementKind, Order, OrderStatus, PlanStatus, Quarry,
                       RoutePlan, Trip, TripStatus, User, Vehicle, VehicleKind, VehicleStatus)
-from . import pricing, settings_store, stock
+from . import documents, pricing, settings_store, stock
 
 SPEED_KMH = 45        # средняя скорость самосвала
 LOAD_UNLOAD_H = 0.5   # погрузка и выгрузка за рейс
@@ -165,11 +165,6 @@ def request_wait(db: Session, trip_id: int, driver: User, minutes: int, reason: 
     return trip
 
 
-def _next_number(db: Session, kind: DocKind) -> str:
-    last = db.scalar(select(func.max(cast(Document.number, Integer))).where(Document.kind == kind))
-    return str(int(last or 0) + 1)
-
-
 def mark_delivered(db: Session, trip_id: int, driver: User, actual_m3: Decimal, event_id: str | None) -> tuple[Trip, list[Document]]:
     """Подтверждение доставки — одна транзакция: рейс, остаток, ТН и УПД, статус заказа (рисунок 2.4)."""
     trip = _lock_own_trip(db, trip_id, driver)
@@ -196,7 +191,7 @@ def mark_delivered(db: Session, trip_id: int, driver: User, actual_m3: Decimal, 
     vat = pricing.vat_included(amount, Decimal(order.vat_rate))
     docs = []
     for kind in (DocKind.waybill, DocKind.upd):
-        doc = Document(kind=kind, number=_next_number(db, kind), doc_date=date.today(), order_id=order.id, trip_id=trip.id,
+        doc = Document(kind=kind, number=documents.next_number(db, kind), doc_date=date.today(), order_id=order.id, trip_id=trip.id,
                        volume_m3=actual_m3, amount=amount, vat=vat, paid_amount=Decimal(0))
         db.add(doc)
         db.flush()
