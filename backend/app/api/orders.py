@@ -25,7 +25,7 @@ def to_out(o: Order) -> OrderOut:
 
 
 @router.get("/quote", response_model=QuoteOut, summary="Расчёт цены и проверка остатка до сохранения заказа",
-            dependencies=[Depends(require(*ORDERS_EDIT))])
+            dependencies=[Depends(require(*ORDERS_READ))])  # только расчёт: нужен и юристу для цены договора
 def quote(product_id: int, volume_m3: Decimal, method: DeliveryMethod, address_id: int | None = None,
           distance_km: Decimal | None = None, contract_id: int | None = None, client_id: int | None = None,
           db: Session = Depends(get_db)):

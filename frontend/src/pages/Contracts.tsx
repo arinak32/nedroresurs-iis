@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { api, openFile, type Client, type Contract, type ContractStatus, type License, type Product, type Quarry } from '../api'
+import { useEffect, useState } from 'react'
+import { api, openFile, type Quote, type Client, type Contract, type ContractStatus, type License, type Product, type Quarry } from '../api'
 import { useAuth } from '../auth'
 import { Head } from '../components/Layout'
 import { dateRu, m3, num, plural, rub } from '../format'
@@ -101,6 +101,19 @@ function ContractForm({ c, onClose, onSaved }: { c: Contract | null; onClose: ()
   const [err, setErr] = useState('')
   const set = (k: keyof typeof f, v: unknown) => setF(p => ({ ...p, [k]: v }))
   const client = clients.data?.find(x => x.id === f.client_id)
+  // цена по тарифу: песок + доставка до адреса (как в заказе); юрист может вписать договорную цену вручную
+  const [tariff, setTariff] = useState<Quote | null>(null)
+  const [manual, setManual] = useState(!!c)
+  useEffect(() => {
+    setTariff(null)
+    if (!f.product_id || (f.method === 'delivery' && !f.address_id)) return
+    const t = setTimeout(() => {
+      api.get<Quote>('/api/orders/quote', { product_id: f.product_id, volume_m3: Number(f.volume_m3) || 30, method: f.method,
+        address_id: f.method === 'delivery' ? f.address_id : undefined })
+        .then(q => { setTariff(q); if (!manual) setF(p => ({ ...p, price_m3: String(Number(q.unit_total)) })) }).catch(() => {})
+    }, 250)
+    return () => clearTimeout(t)
+  }, [f.product_id, f.method, f.address_id, manual])
   const total = Number(f.volume_m3) * Number(f.price_m3)
 
   const save = async () => {
@@ -134,7 +147,7 @@ function ContractForm({ c, onClose, onSaved }: { c: Contract | null; onClose: ()
                 {products.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select></div>
             <div className="field"><label>Объём, м³</label><input className="input" type="number" value={f.volume_m3} onChange={e => set('volume_m3', e.target.value)} /></div>
-            <div className="field"><label>Цена за 1 м³ с НДС, ₽</label><input className="input" type="number" value={f.price_m3} onChange={e => set('price_m3', e.target.value)} /></div>
+            <div className="field"><label>Цена за 1 м³ с НДС, ₽</label><input className="input" type="number" value={f.price_m3} onChange={e => { setManual(true); set('price_m3', e.target.value) }} /></div>
           </div>
           <div className="grid3">
             <div className="field"><label>Поставка с</label><input className="input" type="date" value={f.date_from} onChange={e => set('date_from', e.target.value)} /></div>
@@ -151,6 +164,11 @@ function ContractForm({ c, onClose, onSaved }: { c: Contract | null; onClose: ()
             </select></div>}
           <div className="field"><label>Порядок оплаты (пункт 3.2 договора; пусто — оплата по счёту в течение 5 банковских дней)</label>
             <textarea className="input" rows={2} value={f.payment_terms} onChange={e => set('payment_terms', e.target.value)} /></div>
+          {tariff && <div className="subform small" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <div className="grow">По тарифу: песок {rub(tariff.price_m3)}{f.method === 'delivery' ? ` + доставка ${rub(tariff.delivery_m3)} (${num(Number(tariff.distance_km) * 2)} км туда и обратно)` : ', самовывоз'} = <b>{rub(tariff.unit_total)}</b> за 1 м³
+              {manual && Number(f.price_m3) !== Number(tariff.unit_total) && <span className="muted"> · в договоре своя цена</span>}</div>
+            {manual && Number(f.price_m3) !== Number(tariff.unit_total) && <button className="btn btn-text" onClick={() => setManual(false)}>Взять по тарифу</button>}
+          </div>}
           {total > 0 && <div className="kv"><span>Сумма договора</span><span className="num-l" style={{ fontSize: 22 }}>{rub(total)}</span></div>}
           {err && <div className="alert err">{err}</div>}
           <div className="grid2"><button className="btn btn-light" onClick={onClose}>Отмена</button>
