@@ -299,6 +299,11 @@ class Trip(Base):
     loaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     client_event_id: Mapped[str | None] = mapped_column(String(64), unique=True)  # защита от повторной отметки
+    # дополнительное время на выгрузку: клиент освобождает место, водитель ждёт
+    wait_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    wait_reason: Mapped[str | None] = mapped_column(String(200))
+    waiting_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    wait_event_id: Mapped[str | None] = mapped_column(String(64))
 
 
 class Document(Base):

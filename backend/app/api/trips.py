@@ -8,7 +8,7 @@ from ..db import get_db
 from ..models import (Client, ClientAddress, DocKind, Order, PlanStatus, Product, Quarry, Role, RoutePlan, Trip, User,
                       Vehicle, VehicleKind)
 from ..schemas import (DeliverIn, DeliverOut, DriverDay, DriverEvent, MoveTrip, PlanOut, PlanRequest, TripOut,
-                       TruckOut)
+                       TruckOut, WaitIn)
 from ..security import require
 from ..services import fleet
 from ..services import trips as svc
@@ -31,7 +31,8 @@ def trip_out(db: Session, t: Trip) -> TripOut:
                    quarry_name=quarry.name if quarry else None, vehicle_id=t.vehicle_id,
                    vehicle_name=vehicle.name if vehicle else None, driver_name=driver.full_name if driver else None,
                    planned_m3=t.planned_m3, actual_m3=t.actual_m3, distance_km=t.distance_km, status=t.status.value,
-                   loaded_at=t.loaded_at, delivered_at=t.delivered_at)
+                   loaded_at=t.loaded_at, delivered_at=t.delivered_at, wait_minutes=t.wait_minutes,
+                   wait_reason=t.wait_reason, waiting_until=t.waiting_until)
 
 
 def plan_out(db: Session, plan: RoutePlan, unplanned: list[dict] | None = None) -> PlanOut:
@@ -96,6 +97,13 @@ def my_trips(day: date | None = None, db: Session = Depends(get_db), user: User 
 @router.post("/trips/{trip_id}/load", response_model=TripOut, summary="Отметка «погружен»")
 def load(trip_id: int, data: DriverEvent, db: Session = Depends(get_db), user: User = Depends(require(Role.driver))):
     trip = svc.mark_loaded(db, trip_id, user, data.event_id)
+    db.commit()
+    return trip_out(db, trip)
+
+
+@router.post("/trips/{trip_id}/wait", response_model=TripOut, summary="Запросить доп. время на выгрузку")
+def wait(trip_id: int, data: WaitIn, db: Session = Depends(get_db), user: User = Depends(require(Role.driver))):
+    trip = svc.request_wait(db, trip_id, user, data.minutes, data.reason, data.event_id)
     db.commit()
     return trip_out(db, trip)
 

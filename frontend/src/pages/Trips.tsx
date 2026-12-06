@@ -9,7 +9,8 @@ const TRIP_STATUS: Record<string, [string, string]> = {
   planned: ['Запланирован', 'info'], en_route: ['В пути', 'sand'], delivered: ['Доставлен', 'ok'], cancelled: ['Отменён', 'err'],
 }
 const SHIFT_H = 12, SPEED = 45, LOAD_H = 0.5
-const hours = (t: Trip) => Number(t.distance_km ?? 0) / SPEED + LOAD_H   // distance_km — пробег туда и обратно
+// distance_km — пробег туда и обратно; плюс доп. время на выгрузку, если водитель его запросил
+const hours = (t: Trip) => Number(t.distance_km ?? 0) / SPEED + LOAD_H + t.wait_minutes / 60
 
 function tomorrow() { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10) }
 
@@ -82,7 +83,8 @@ export default function Trips() {
                   {off ? <span className="chip warn">{truck.status === 'repair' ? 'Ремонт' : 'ТО'}</span>
                     : <span className="muted small">{list.length} рейс. · {num(list.reduce((a, t) => a + Number(t.distance_km ?? 0), 0))} км</span>}
                 </div>
-                {!off && <div className="bar" title={`${h.toFixed(1)} ч из ${SHIFT_H}`}><div style={{ width: `${Math.min(100, h / SHIFT_H * 100)}%` }} /></div>}
+                {!off && <div className="bar" title={`${h.toFixed(1)} ч из ${SHIFT_H}`}><div style={{ width: `${Math.min(100, h / SHIFT_H * 100)}%`, background: h > SHIFT_H ? 'var(--err)' : undefined }} /></div>}
+                {!off && h > SHIFT_H && <div className="alert err" style={{ padding: '8px 12px' }}>Смена превышена на {Math.round((h - SHIFT_H) * 60)} мин из-за ожидания у клиентов — последний рейс может не успеть, перенесите его</div>}
                 {list.map(t => (
                   <div key={t.id} className={`trip ${p.blocked.includes(t.id) ? 'blocked' : ''}`}>
                     <div className="n">{t.seq}</div>
@@ -95,7 +97,9 @@ export default function Trips() {
                         {off && <option value={truck.id} disabled>выбрать…</option>}
                         {p.trucks.filter(x => x.status === 'on_line').map(x => <option key={x.id} value={x.id}>{x.name.replace('Самосвал ', '')}</option>)}
                       </select>
-                    ) : <span className={`chip ${TRIP_STATUS[t.status][1]}`}>{TRIP_STATUS[t.status][0]}</span>}
+                    ) : t.status === 'en_route' && t.wait_minutes > 0
+                      ? <span className="chip warn" title={t.wait_reason ?? ''}>Ждёт выгрузки +{t.wait_minutes} мин</span>
+                      : <span className={`chip ${TRIP_STATUS[t.status][1]}`}>{TRIP_STATUS[t.status][0]}{t.status === 'delivered' && t.wait_minutes ? ` · ожидание ${t.wait_minutes} мин` : ''}</span>}
                   </div>
                 ))}
                 {!off && !list.length && <div className="muted small">Рейсов нет</div>}

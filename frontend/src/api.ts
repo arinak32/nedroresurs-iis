@@ -71,6 +71,7 @@ export interface Trip {
   vehicle_id: number | null; vehicle_name: string | null; driver_name: string | null
   planned_m3: string; actual_m3: string | null; distance_km: string | null; status: TripStatus
   loaded_at: string | null; delivered_at: string | null
+  wait_minutes: number; wait_reason: string | null; waiting_until: string | null
 }
 export interface Truck { id: number; name: string; driver_name: string | null; status: string }
 export interface Plan {

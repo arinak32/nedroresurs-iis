@@ -6,7 +6,7 @@
 а базовый вариант останется для сравнения пробега.
 """
 import math
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException
@@ -20,6 +20,8 @@ from . import pricing, settings_store, stock
 SPEED_KMH = 45        # средняя скорость самосвала
 LOAD_UNLOAD_H = 0.5   # погрузка и выгрузка за рейс
 SHIFT_H = 12          # продолжительность смены
+WAIT_STEPS = (15, 30, 45, 60)   # варианты доп. времени на выгрузку, мин
+WAIT_MAX = 180                  # не больше 3 часов ожидания на рейс
 ACTIVE = (TripStatus.planned, TripStatus.en_route, TripStatus.delivered)
 
 
@@ -140,6 +142,26 @@ def mark_loaded(db: Session, trip_id: int, driver: User, event_id: str | None) -
     order = db.scalar(select(Order).where(Order.id == trip.order_id).with_for_update())
     if order.status == OrderStatus.planning:
         order.status = OrderStatus.in_delivery
+    return trip
+
+
+def request_wait(db: Session, trip_id: int, driver: User, minutes: int, reason: str | None, event_id: str | None) -> Trip:
+    """Водитель просит доп. время на выгрузку: клиент освобождает место, рейс не закрывается и не урезается."""
+    trip = _lock_own_trip(db, trip_id, driver)
+    if event_id and trip.wait_event_id == event_id:
+        return trip  # повтор той же просьбы при плохой связи
+    if trip.status != TripStatus.en_route:
+        raise HTTPException(409, "Доп. время можно запросить только по рейсу в пути")
+    if minutes not in WAIT_STEPS:
+        raise HTTPException(422, "Доп. время: 15, 30, 45 или 60 минут")
+    if trip.wait_minutes + minutes > WAIT_MAX:
+        raise HTTPException(409, f"Ожидание по рейсу не может превышать {WAIT_MAX // 60} часа — сообщите менеджеру")
+    now = datetime.now(timezone.utc)
+    start = trip.waiting_until if trip.waiting_until and trip.waiting_until > now else now
+    trip.waiting_until = start + timedelta(minutes=minutes)
+    trip.wait_minutes += minutes
+    trip.wait_reason = reason
+    trip.wait_event_id = event_id
     return trip
 
 

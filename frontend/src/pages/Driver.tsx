@@ -5,7 +5,7 @@ import { useAuth } from '../auth'
 import { m3, num } from '../format'
 
 // ── очередь отметок без связи: отметка сохраняется в телефоне и отправляется, когда появится сеть
-type Pending = { url: string; body: Record<string, unknown>; tripId: number; kind: 'load' | 'deliver' }
+type Pending = { url: string; body: Record<string, unknown>; tripId: number; kind: 'load' | 'deliver' | 'wait' }
 const QKEY = 'nedro_pending'
 const readQ = (): Pending[] => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]') } catch { return [] } }
 const writeQ = (q: Pending[]) => { try { localStorage.setItem(QKEY, JSON.stringify(q)) } catch { /* память недоступна */ } }
@@ -31,6 +31,7 @@ export default function Driver() {
   const [pending, setPending] = useState<Pending[]>(readQ())
   const [confirm, setConfirm] = useState<Trip | null>(null)
   const [msg, setMsg] = useState('')
+  const [waitFor, setWaitFor] = useState<Trip | null>(null)
 
   useEffect(() => {
     const sync = async () => { if (readQ().length && await flush()) { setPending([]); qc.invalidateQueries({ queryKey: ['my-trips'] }) } }
@@ -63,6 +64,11 @@ export default function Driver() {
   const current = trips.find(t => !['delivered', 'cancelled'].includes(statusOf(t)))
   const doneCount = trips.filter(t => statusOf(t) === 'delivered').length
   const km = trips.reduce((a, t) => a + Number(t.distance_km ?? 0), 0)
+
+  if (waitFor) return <WaitSheet trip={waitFor} onBack={() => setWaitFor(null)} msg={msg}
+    onPick={async (minutes, reason) => {
+      if (await send({ url: `/api/trips/${waitFor.id}/wait`, body: { minutes, reason, event_id: uid() }, tripId: waitFor.id, kind: 'wait' })) setWaitFor(null)
+    }} />
 
   if (confirm) return <Confirm trip={confirm} onBack={() => setConfirm(null)} next={trips[trips.indexOf(confirm) + 1]}
     onDone={async v => {
@@ -114,9 +120,45 @@ export default function Driver() {
                 </div>
                 {st === 'planned'
                   ? <button className="btn btn-main drv-big" onClick={() => send({ url: `/api/trips/${current.id}/load`, body: { event_id: uid() }, tripId: current.id, kind: 'load' })}>Погружен, выезжаю</button>
-                  : <button className="btn btn-main drv-big" onClick={() => setConfirm(current)}>Выгрузил у клиента</button>}
+                  : <>
+                    {waitingText(current) && <div className="alert warn">{waitingText(current)}</div>}
+                    <button className="btn btn-light" onClick={() => setWaitFor(current)}>{current.wait_minutes ? 'Нужно ещё время' : 'Нужно время на выгрузку'}</button>
+                    <button className="btn btn-main drv-big" onClick={() => setConfirm(current)}>Выгрузил у клиента</button>
+                  </>}
               </>
             })()}
+    </div>
+  )
+}
+
+const hhmm = (s: string) => new Date(s).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+function waitingText(t: Trip) {
+  if (!t.wait_minutes || !t.waiting_until) return ''
+  return `Ожидание у клиента до ${hhmm(t.waiting_until)} · всего +${t.wait_minutes} мин${t.wait_reason ? ` · ${t.wait_reason.toLowerCase()}` : ''}`
+}
+
+const REASONS = ['Клиент освобождает место', 'Очередь на разгрузку', 'Нет ответственного на объекте']
+
+// Доп. время на выгрузку: рейс не закрывается и объём не урезается — водитель ждёт, менеджер видит ожидание
+function WaitSheet({ trip, onBack, onPick, msg }: { trip: Trip; onBack: () => void; onPick: (m: number, r: string) => void; msg: string }) {
+  const [reason, setReason] = useState(REASONS[0])
+  const [min, setMin] = useState(30)
+  return (
+    <div className="drv">
+      <button className="btn btn-text" style={{ alignSelf: 'flex-start' }} onClick={onBack}>← Назад</button>
+      <div><h1 style={{ fontSize: 26 }}>Нужно время на выгрузку</h1><div className="muted">{trip.order_number} · {trip.client_name}</div></div>
+      <div className="card drv-card">
+        <b>Причина</b>
+        {REASONS.map(r => <button key={r} className={`btn ${reason === r ? 'btn-dark' : 'btn-light'}`} onClick={() => setReason(r)}>{r}</button>)}
+      </div>
+      <div className="card drv-card">
+        <b>Сколько нужно</b>
+        <div className="grid2">{[15, 30, 45, 60].map(m => <button key={m} className={`btn ${min === m ? 'btn-dark' : 'btn-light'}`} onClick={() => setMin(m)}>+{m} мин</button>)}</div>
+        {trip.wait_minutes > 0 && <div className="muted small">Уже ждёте {trip.wait_minutes} мин. Можно не больше 3 часов на рейс.</div>}
+      </div>
+      {msg && <div className="alert err">{msg}</div>}
+      <div className="muted small">Менеджер увидит ожидание. Если клиент так и не освободит место, нажмите «Выгрузил у клиента» и укажите, сколько приняли.</div>
+      <button className="btn btn-main drv-big" onClick={() => onPick(min, reason)}>Запросить +{min} мин</button>
     </div>
   )
 }

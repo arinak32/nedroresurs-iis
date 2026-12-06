@@ -118,3 +118,33 @@ def test_shift_limit_leaves_trips_unplanned(client, manager):
     assert len(p["unplanned"]) == 1                      # один заказ — одна строка, а не по строке на рейс
     u = p["unplanned"][0]
     assert len(p["trips"]) + u["trips"] == 100 and float(u["volume_m3"]) == 3000 - 30 * len(p["trips"])
+
+
+def test_driver_requests_extra_unloading_time(client, manager):
+    o = make_delivery_order(client, manager, volume=30)
+    trip = plan_and_approve(client, manager)["trips"][0]
+    d = login(client, f"driver{trip['vehicle_id']}")
+    url = f"/api/trips/{trip['id']}/wait"
+    assert client.post(url, headers=d, json={"minutes": 30}).status_code == 409        # ещё не погружен
+    client.post(f"/api/trips/{trip['id']}/load", headers=d, json={})
+    r = client.post(url, headers=d, json={"minutes": 30, "reason": "Клиент освобождает место", "event_id": "w1"})
+    assert r.status_code == 200 and r.json()["wait_minutes"] == 30 and r.json()["waiting_until"]
+    client.post(url, headers=d, json={"minutes": 30, "event_id": "w1"})                  # повтор не удваивает
+    r = client.post(url, headers=d, json={"minutes": 15, "event_id": "w2"})
+    assert r.json()["wait_minutes"] == 45
+    assert client.post(url, headers=d, json={"minutes": 20}).status_code == 422         # только 15/30/45/60
+    # менеджер видит ожидание, после ожидания выгружен весь объём
+    p = client.get("/api/route-plans", headers=manager, params={"plan_date": TODAY}).json()
+    assert p["trips"][0]["wait_minutes"] == 45
+    client.post(f"/api/trips/{trip['id']}/deliver", headers=d, json={"actual_m3": 30})
+    assert client.get(f"/api/orders/{o['id']}", headers=manager).json()["status"] == "shipped"
+
+
+def test_wait_limit(client, manager):
+    make_delivery_order(client, manager, volume=30)
+    trip = plan_and_approve(client, manager)["trips"][0]
+    d = login(client, f"driver{trip['vehicle_id']}")
+    client.post(f"/api/trips/{trip['id']}/load", headers=d, json={})
+    for _ in range(3):
+        assert client.post(f"/api/trips/{trip['id']}/wait", headers=d, json={"minutes": 60}).status_code == 200
+    assert client.post(f"/api/trips/{trip['id']}/wait", headers=d, json={"minutes": 15}).status_code == 409

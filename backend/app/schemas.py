@@ -244,6 +244,9 @@ class TripOut(BaseModel):
     status: str
     loaded_at: datetime | None
     delivered_at: datetime | None
+    wait_minutes: int = 0
+    wait_reason: str | None = None
+    waiting_until: datetime | None = None
 
 
 class TruckOut(BaseModel):
@@ -271,6 +274,11 @@ class MoveTrip(BaseModel):
 
 class DriverEvent(BaseModel):
     event_id: str | None = Field(default=None, max_length=64)
+
+
+class WaitIn(DriverEvent):
+    minutes: int
+    reason: str | None = Field(default=None, max_length=200)
 
 
 class DeliverIn(DriverEvent):
