@@ -4,6 +4,7 @@ import { api, openFile, type Quote, type Client, type Contract, type ContractSta
 import { useAuth } from '../auth'
 import { Head } from '../components/Layout'
 import { dateRu, m3, num, plural, rub } from '../format'
+import { NewAddress } from './NewOrder'
 
 export const C_STATUS: Record<ContractStatus, [string, string]> = {
   active: ['Действует', 'ok'], expiring: ['Истекает', 'warn'], finished: ['Исполнен', 'info'], not_started: ['Не начат', 'sand'],
@@ -104,6 +105,7 @@ function ContractForm({ c, onClose, onSaved }: { c: Contract | null; onClose: ()
   // цена по тарифу: песок + доставка до адреса (как в заказе); юрист может вписать договорную цену вручную
   const [tariff, setTariff] = useState<Quote | null>(null)
   const [manual, setManual] = useState(!!c)
+  const [newAddr, setNewAddr] = useState(false)
   useEffect(() => {
     setTariff(null)
     if (!f.product_id || (f.method === 'delivery' && !f.address_id)) return
@@ -158,10 +160,15 @@ function ContractForm({ c, onClose, onSaved }: { c: Contract | null; onClose: ()
             {(['delivery', 'pickup'] as const).map(m => <button key={m} className={`tab ${f.method === m ? 'on' : ''}`} onClick={() => set('method', m)}>{m === 'delivery' ? 'Доставка (цена включает доставку)' : 'Самовывоз'}</button>)}
           </div>
           {f.method === 'delivery' && <div className="field"><label>Адрес доставки</label>
-            <select className="input" value={f.address_id} disabled={!client} onChange={e => set('address_id', Number(e.target.value))}>
-              {!client && <option value={0}>Сначала выберите клиента</option>}
-              {client?.addresses.map(a => <option key={a.id} value={a.id}>{a.address} · {num(a.distance_km)} км</option>)}
-            </select></div>}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <select className="input" value={f.address_id} disabled={!client} onChange={e => set('address_id', Number(e.target.value))}>
+                {!client && <option value={0}>Сначала выберите клиента</option>}
+                {client && !client.addresses.length && <option value={0}>Адресов нет — добавьте</option>}
+                {client?.addresses.map(a => <option key={a.id} value={a.id}>{a.address} · {num(a.distance_km)} км</option>)}
+              </select>
+              {client && <button className="btn btn-light" style={{ whiteSpace: 'nowrap' }} onClick={() => setNewAddr(true)}>+ Адрес</button>}
+            </div></div>}
+          {newAddr && client && <NewAddress client={client} onClose={() => setNewAddr(false)} onCreated={a => { set('address_id', a.id); setNewAddr(false) }} />}
           <div className="field"><label>Порядок оплаты (пункт 3.2 договора; пусто — оплата по счёту в течение 5 банковских дней)</label>
             <textarea className="input" rows={2} value={f.payment_terms} onChange={e => set('payment_terms', e.target.value)} /></div>
           {tariff && <div className="subform small" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

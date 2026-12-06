@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..config import settings
 from ..db import get_db
-from ..models import Client, ClientAddress
+from ..models import Client, ClientAddress, Role
 from ..schemas import AddressIn, AddressOut, ClientIn, ClientOut
 from ..security import ORDERS_EDIT, ORDERS_READ, require
 from ..services.distance import provider
@@ -42,7 +42,7 @@ def create_client(data: ClientIn, db: Session = Depends(get_db)):
 
 
 @router.post("/{client_id}/addresses", response_model=AddressOut, status_code=201,
-             dependencies=[Depends(require(*ORDERS_EDIT))])
+             dependencies=[Depends(require(*ORDERS_EDIT, Role.lawyer, Role.admin))])  # новый объект клиента: из заказа или договора
 def add_address(client_id: int, data: AddressIn, db: Session = Depends(get_db)):
     client = db.get(Client, client_id)
     if client is None:

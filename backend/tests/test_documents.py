@@ -123,3 +123,13 @@ def test_licenses(client):
 def test_root_redirects_to_frontend(client):
     r = client.get("/", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"].startswith("http://localhost:8080")
+
+
+def test_new_address_for_existing_client(client, manager):
+    c = client.get("/api/clients", headers=manager).json()[0]
+    law = login(client, "lawyer")
+    r = client.post(f"/api/clients/{c['id']}/addresses", headers=law, json={"address": "г. Брянск, ул. Новая, 1", "distance_km": 25})
+    assert r.status_code == 201 and float(r.json()["distance_km"]) == 25
+    assert client.post(f"/api/clients/{c['id']}/addresses", headers=login(client, "buh"), json={"address": "x y z", "distance_km": 1}).status_code == 403
+    q = client.get("/api/orders/quote", headers=law, params={"product_id": 1, "volume_m3": 30, "method": "delivery", "address_id": r.json()["id"]}).json()
+    assert float(q["delivery_m3"]) == 600  # 50 км туда и обратно → 3 шага по 200 ₽

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { api, type Client, type Contract, type Order, type Product, type Quote } from '../api'
+import { api, type Address, type Client, type Contract, type Order, type Product, type Quote } from '../api'
 import { m3, num, rub } from '../format'
 
 // Окно регистрации заказа: цена и остаток пересчитываются при каждом изменении (вариант использования «include»)
@@ -14,6 +14,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
   const [qErr, setQErr] = useState('')
   const [err, setErr] = useState('')
   const [newClient, setNewClient] = useState(false)
+  const [newAddr, setNewAddr] = useState(false)
   const set = (k: keyof typeof f, v: unknown) => setF(p => ({ ...p, [k]: v }))
   const client = clients.data?.find(c => c.id === f.client_id)
   // действующие договоры клиента: при выборе договора цена, вид песка и адрес берутся из него
@@ -91,10 +92,14 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
             </div>
             {f.method === 'delivery' && (
               <div className="field"><label>Адрес доставки</label>
-                <select className="input" value={f.address_id} onChange={e => set('address_id', Number(e.target.value))} disabled={!client}>
-                  {!client && <option value={0}>Сначала выберите клиента</option>}
-                  {client?.addresses.map(a => <option key={a.id} value={a.id}>{a.address} · {num(a.distance_km)} км{a.heavy_restricted ? ' · ограничение массы' : ''}</option>)}
-                </select></div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <select className="input" value={f.address_id} onChange={e => set('address_id', Number(e.target.value))} disabled={!client || !!contract}>
+                    {!client && <option value={0}>Сначала выберите клиента</option>}
+                    {client && !client.addresses.length && <option value={0}>Адресов нет — добавьте</option>}
+                    {client?.addresses.map(a => <option key={a.id} value={a.id}>{a.address} · {num(a.distance_km)} км{a.heavy_restricted ? ' · ограничение массы' : ''}</option>)}
+                  </select>
+                  {client && !contract && <button className="btn btn-light" style={{ whiteSpace: 'nowrap' }} onClick={() => setNewAddr(true)}>+ Адрес</button>}
+                </div></div>
             )}
             <div className="grid2">
               <div className="field"><label>Источник</label>
@@ -132,6 +137,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
           <button className="btn btn-light" onClick={onClose}>Отмена</button>
           <button className="btn btn-main" disabled={!quote || !f.client_id} onClick={save}>Сохранить заказ</button>
         </div>
+        {newAddr && client && <NewAddress client={client} onClose={() => setNewAddr(false)} onCreated={a => { set('address_id', a.id); setNewAddr(false) }} />}
         {newClient && <NewClient onClose={() => setNewClient(false)} onCreated={c => {
           qc.setQueryData<Client[]>(['clients'], old => [...(old ?? []), c]); set('client_id', c.id); setNewClient(false)
         }} />}
@@ -174,6 +180,41 @@ function NewClient({ onClose, onCreated }: { onClose: () => void; onCreated: (c:
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button className="btn btn-light" onClick={onClose}>Отмена</button>
           <button className="btn btn-main" disabled={!f.name || (!!f.address && !f.distance_km)} onClick={save}>Сохранить</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// новый адрес (объект) существующего клиента; расстояние от карьеров вводится вручную, пока нет карты (этап 8)
+export function NewAddress({ client, onClose, onCreated }: { client: Client; onClose: () => void; onCreated: (a: Address) => void }) {
+  const qc = useQueryClient()
+  const [f, setF] = useState({ address: '', distance_km: '', heavy_restricted: false })
+  const [err, setErr] = useState('')
+  const save = async () => {
+    setErr('')
+    try {
+      const a = await api.post<Address>(`/api/clients/${client.id}/addresses`, { address: f.address, distance_km: Number(f.distance_km), heavy_restricted: f.heavy_restricted })
+      qc.setQueryData<Client[]>(['clients'], old => old?.map(c => c.id === client.id ? { ...c, addresses: [...c.addresses, a] } : c))
+      onCreated(a)
+    } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className="overlay" style={{ zIndex: 60 }} onClick={onClose}>
+      <div className="modal" style={{ width: 520 }} onClick={e => e.stopPropagation()}>
+        <h2>Новый адрес доставки</h2>
+        <div className="muted small">{client.name}</div>
+        <div className="field"><label>Адрес объекта</label><input className="input" autoFocus placeholder="г. Брянск, ул. …, д. …" value={f.address} onChange={e => setF({ ...f, address: e.target.value })} /></div>
+        <div className="grid2">
+          <div className="field"><label>Расстояние от карьеров, км (в одну сторону)</label><input className="input" type="number" min={0} value={f.distance_km} onChange={e => setF({ ...f, distance_km: e.target.value })} /></div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 22 }}>
+            <input type="checkbox" checked={f.heavy_restricted} onChange={e => setF({ ...f, heavy_restricted: e.target.checked })} /> дорога с ограничением массы</label>
+        </div>
+        <div className="muted small">Расстояние по дороге можно посмотреть в Яндекс Картах: маршрут от карьеров до объекта. От него зависит цена доставки и время рейса.</div>
+        {err && <div className="alert err">{err}</div>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <button className="btn btn-light" onClick={onClose}>Отмена</button>
+          <button className="btn btn-main" disabled={f.address.trim().length < 3 || f.distance_km === ''} onClick={save}>Добавить</button>
         </div>
       </div>
     </div>
