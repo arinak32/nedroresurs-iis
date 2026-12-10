@@ -135,13 +135,14 @@ class Quarry(Base):
     lat: Mapped[float | None]
     lon: Mapped[float | None]
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # участок недр (лицензия), в границах которого находится карьер; на одном участке может быть несколько карьеров
+    license_id: Mapped[int | None] = mapped_column(ForeignKey("licenses.id", ondelete="SET NULL", name="fk_quarries_license"))
     site: Mapped[StorageSite] = relationship()
 
 
 class License(Base):
     __tablename__ = "licenses"
     id: Mapped[int] = mapped_column(primary_key=True)
-    quarry_id: Mapped[int] = mapped_column(ForeignKey("quarries.id"))
     number: Mapped[str] = mapped_column(String(50))
     valid_to: Mapped[date] = mapped_column(Date)
     # вид пользования: geology — геологическое изучение (ТП), mining — разведка и добыча (ТЭ)
@@ -150,6 +151,7 @@ class License(Base):
     location: Mapped[str | None] = mapped_column(String(200))         # расположение участка
     resources_m3: Mapped[Decimal | None] = mapped_column(Numeric(12, 0))  # ресурсы/запасы песка, м³
     registered_on: Mapped[date | None] = mapped_column(Date)          # дата государственной регистрации
+    quarries: Mapped[list["Quarry"]] = relationship(order_by="Quarry.id")
     obligations: Mapped[list["LicenseObligation"]] = relationship(
         back_populates="license", cascade="all, delete-orphan", order_by="LicenseObligation.due_date")
 

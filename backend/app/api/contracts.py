@@ -87,7 +87,7 @@ def o_out(ob: LicenseObligation) -> ObligationOut:
 
 def l_out(db: Session, lic: License) -> LicenseOut:
     st, days = svc.license_status(lic)
-    return LicenseOut(id=lic.id, quarry_id=lic.quarry_id, quarry_name=db.get(Quarry, lic.quarry_id).name,
+    return LicenseOut(id=lic.id, quarry_ids=[q.id for q in lic.quarries], quarry_names=[q.name for q in lic.quarries],
                       number=lic.number, valid_to=lic.valid_to, kind=lic.kind, kind_ru=svc.KIND_RU.get(lic.kind, lic.kind),
                       area_name=lic.area_name, location=lic.location, resources_m3=lic.resources_m3,
                       registered_on=lic.registered_on, status=st, days_left=days,
@@ -96,14 +96,20 @@ def l_out(db: Session, lic: License) -> LicenseOut:
 
 @router.get("/licenses", response_model=list[LicenseOut], dependencies=[Depends(require(*READ))])
 def licenses(db: Session = Depends(get_db)):
-    return [l_out(db, x) for x in db.scalars(select(License).order_by(License.quarry_id))]
+    return [l_out(db, x) for x in db.scalars(select(License).order_by(License.valid_to, License.number))]
+
+
+def set_quarries(db: Session, lic: License, ids: list[int]):
+    qs = list(db.scalars(select(Quarry).where(Quarry.id.in_(ids))))
+    if len(qs) != len(set(ids)):
+        raise HTTPException(422, "Карьер не найден")
+    lic.quarries = qs   # карьер относится к одному участку: прежняя привязка заменяется
 
 
 @router.post("/licenses", response_model=LicenseOut, status_code=201, dependencies=[Depends(require(*EDIT))])
 def add_license(data: LicenseIn, db: Session = Depends(get_db)):
-    if db.get(Quarry, data.quarry_id) is None:
-        raise HTTPException(422, "Карьер не найден")
-    lic = License(**data.model_dump())
+    lic = License(**data.model_dump(exclude={"quarry_ids"}))
+    set_quarries(db, lic, data.quarry_ids)
     lic.obligations = svc.default_obligations(lic)  # сроки по типовым условиям пользования недрами
     db.add(lic)
     db.commit()
@@ -115,8 +121,9 @@ def edit_license(license_id: int, data: LicenseIn, db: Session = Depends(get_db)
     lic = db.get(License, license_id)
     if lic is None:
         raise HTTPException(404, "Лицензия не найдена")
-    for k, v in data.model_dump().items():
+    for k, v in data.model_dump(exclude={"quarry_ids"}).items():
         setattr(lic, k, v)
+    set_quarries(db, lic, data.quarry_ids)
     db.commit()
     return l_out(db, lic)
 

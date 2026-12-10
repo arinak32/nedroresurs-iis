@@ -46,19 +46,18 @@ def seed_reference(db):
                 Quarry(site_id=s2.id, name="Карьер №4", lat=B_LAT + 0.011, lon=B_LON + 0.006)]
     db.add_all(quarries)
     db.flush()
-    # лицензии на участки №1 и №2 — по документам предприятия; №3 и №4 — условные, юрист заменит их
+    # лицензии по документам предприятия: на каждом участке недр — по два карьера
     lic_data = [
-        dict(number="БРН 034753 ТП", kind="geology", area_name="Лесозавод-3", resources_m3=Decimal(280349),
-             location="Брянский район, 4,5 км севернее н. п. Стяжное", registered_on=date(2025, 7, 4), valid_to=date(2027, 7, 4)),
-        dict(number="БРН 034754 ТП", kind="geology", area_name="Объездной-2", resources_m3=Decimal(295958),
-             location="Брянский район, 4,0 км севернее н. п. Стяжное", registered_on=date(2025, 7, 4), valid_to=date(2027, 7, 4)),
-        dict(number="БРН 0003 ТЭ", kind="mining", area_name="Участок №3", location="Брянский район",
-             registered_on=date(2021, 3, 15), valid_to=date(2031, 3, 15)),
-        dict(number="БРН 0004 ТЭ", kind="mining", area_name="Участок №4", location="Брянский район",
-             registered_on=date(2021, 3, 15), valid_to=date(2031, 3, 15)),
+        (quarries[:2], dict(number="БРН 034753 ТП", kind="geology", area_name="Лесозавод-3", resources_m3=Decimal(280349),
+                            location="Брянский район, 4,5 км севернее н. п. Стяжное",
+                            registered_on=date(2025, 7, 4), valid_to=date(2027, 7, 4))),
+        (quarries[2:], dict(number="БРН 034754 ТП", kind="geology", area_name="Объездной-2", resources_m3=Decimal(295958),
+                            location="Брянский район, 4,0 км севернее н. п. Стяжное",
+                            registered_on=date(2025, 7, 4), valid_to=date(2027, 7, 4))),
     ]
-    for q, data in zip(quarries, lic_data):
-        lic = License(quarry_id=q.id, **data)
+    for qs, data in lic_data:
+        lic = License(**data)
+        lic.quarries = list(qs)
         lic.obligations = contracts.default_obligations(lic)
         for ob in lic.obligations:          # прошедшие сроки считаем выполненными
             if ob.due_date < date.today():

@@ -114,9 +114,11 @@ def test_contract_expiring_status(client):
 def test_licenses(client):
     law = login(client, "lawyer")
     lic = client.get("/api/licenses", headers=law).json()
-    assert len(lic) == 4 and all(x["status"] == "ok" for x in lic)
+    # два участка недр, на каждом по два карьера — все четыре карьера под лицензией
+    assert len(lic) == 2 and all(x["status"] == "ok" for x in lic)
+    assert sorted(sum((x["quarry_ids"] for x in lic), [])) == [1, 2, 3, 4]
     r = client.put(f"/api/licenses/{lic[0]['id']}", headers=law,
-                   json={"quarry_id": lic[0]["quarry_id"], "number": "БРН 9999 ТЭ", "valid_to": (date.today() + timedelta(days=30)).isoformat()})
+                   json={"quarry_ids": lic[0]["quarry_ids"], "number": "БРН 9999 ТЭ", "valid_to": (date.today() + timedelta(days=30)).isoformat()})
     assert r.json()["status"] == "warn" and r.json()["days_left"] == 30
 
 

@@ -31,7 +31,7 @@ export default function Contracts() {
         {canEdit && <button className="btn btn-main" onClick={() => setEdit('new')}>Новый договор +</button>}
       </Head>
       {licWarn.map(l => <div key={l.id} className={`alert ${l.status === 'expired' ? 'err' : 'warn'}`}>
-        Лицензия {l.number} ({l.quarry_name}) {l.status === 'expired' ? `истекла ${dateRu(l.valid_to)}` : `действует до ${dateRu(l.valid_to)} — осталось ${plural(l.days_left, 'день', 'дня', 'дней')}`}. Подготовьте документы на продление.</div>)}
+        Лицензия {l.number} ({l.quarry_names.join(', ')}) {l.status === 'expired' ? `истекла ${dateRu(l.valid_to)}` : `действует до ${dateRu(l.valid_to)} — осталось ${plural(l.days_left, 'день', 'дня', 'дней')}`}. Подготовьте документы на продление.</div>)}
       <div className="tabs">
         {TABS.map(s => <button key={s} className={`tab ${tab === s ? 'on' : ''}`} onClick={() => setTab(s)}>{s ? C_STATUS[s][0] : 'Все'}<small>{s ? all.filter(c => c.status === s).length : all.length}</small></button>)}
       </div>
@@ -187,7 +187,7 @@ function ContractForm({ c, onClose, onSaved }: { c: Contract | null; onClose: ()
 }
 
 const OB: Record<string, [string, string]> = { done: ['Выполнено', 'ok'], overdue: ['Просрочено', 'err'], soon: ['Скоро срок', 'warn'], planned: ['Запланировано', 'sand'] }
-type LicForm = { id: number | null; quarry_id: number; number: string; valid_to: string; kind: 'geology' | 'mining'; area_name: string; location: string; resources_m3: string; registered_on: string }
+type LicForm = { id: number | null; quarry_ids: number[]; number: string; valid_to: string; kind: 'geology' | 'mining'; area_name: string; location: string; resources_m3: string; registered_on: string }
 
 function Licenses({ data, canEdit }: { data: License[]; canEdit: boolean }) {
   const qc = useQueryClient()
@@ -198,7 +198,7 @@ function Licenses({ data, canEdit }: { data: License[]; canEdit: boolean }) {
   const [err, setErr] = useState('')
   const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); qc.invalidateQueries({ queryKey: ['licenses'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }) } catch (e) { setErr((e as Error).message) } }
   const save = () => run(async () => {
-    const body = { quarry_id: ed!.quarry_id, number: ed!.number, valid_to: ed!.valid_to, kind: ed!.kind, area_name: ed!.area_name || null,
+    const body = { quarry_ids: ed!.quarry_ids, number: ed!.number, valid_to: ed!.valid_to, kind: ed!.kind, area_name: ed!.area_name || null,
       location: ed!.location || null, resources_m3: ed!.resources_m3 ? Number(ed!.resources_m3) : null, registered_on: ed!.registered_on || null }
     if (ed!.id) await api.put(`/api/licenses/${ed!.id}`, body); else await api.post('/api/licenses', body)
     setEd(null)
@@ -207,12 +207,12 @@ function Licenses({ data, canEdit }: { data: License[]; canEdit: boolean }) {
   return (
     <div className="card">
       <div className="head"><h3 className="t">Лицензии на пользование недрами</h3>
-        {canEdit && <button className="btn btn-text" onClick={() => setEd({ id: null, quarry_id: quarries.data?.[0]?.id ?? 0, number: '', valid_to: '', kind: 'mining', area_name: '', location: '', resources_m3: '', registered_on: '' })}>Добавить +</button>}</div>
+        {canEdit && <button className="btn btn-text" onClick={() => setEd({ id: null, quarry_ids: [], number: '', valid_to: '', kind: 'mining', area_name: '', location: '', resources_m3: '', registered_on: '' })}>Добавить +</button>}</div>
       <table className="t" style={{ marginTop: 8 }}>
-        <thead><tr><th>Карьер</th><th>Лицензия</th><th>Участок</th><th>Ресурсы</th><th>Действует до</th><th>Ближайший срок</th><th>Статус</th></tr></thead>
+        <thead><tr><th>Карьеры</th><th>Лицензия</th><th>Участок</th><th>Ресурсы</th><th>Действует до</th><th>Ближайший срок</th><th>Статус</th></tr></thead>
         <tbody>{data.map(l => { const n = next(l); return (<Fragment key={l.id}>
           <tr className={`click ${open === l.id ? 'sel' : ''}`} onClick={() => setOpen(open === l.id ? null : l.id)}>
-            <td style={{ whiteSpace: 'nowrap' }}>{l.quarry_name}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{l.quarry_names.map(n => <div key={n}>{n}</div>)}</td>
             <td><b style={{ whiteSpace: 'nowrap' }}>{l.number}</b><div className="sub">{l.kind_ru}</div></td>
             <td>{l.area_name ? `«${l.area_name}»` : '—'}<div className="sub">{l.location}</div></td>
             <td style={{ whiteSpace: 'nowrap' }}>{l.resources_m3 ? m3(l.resources_m3) : '—'}</td>
@@ -223,7 +223,7 @@ function Licenses({ data, canEdit }: { data: License[]; canEdit: boolean }) {
           {open === l.id && <tr><td colSpan={7}>
             <div className="subform">
               <div className="head"><h3 className="t">Обязательства по лицензии {l.number}</h3>
-                {canEdit && <button className="btn btn-text" onClick={e => { e.stopPropagation(); setEd({ id: l.id, quarry_id: l.quarry_id, number: l.number, valid_to: l.valid_to, kind: l.kind, area_name: l.area_name ?? '', location: l.location ?? '', resources_m3: l.resources_m3 ? String(Number(l.resources_m3)) : '', registered_on: l.registered_on ?? '' }) }}>Изменить лицензию</button>}</div>
+                {canEdit && <button className="btn btn-text" onClick={e => { e.stopPropagation(); setEd({ id: l.id, quarry_ids: l.quarry_ids, number: l.number, valid_to: l.valid_to, kind: l.kind, area_name: l.area_name ?? '', location: l.location ?? '', resources_m3: l.resources_m3 ? String(Number(l.resources_m3)) : '', registered_on: l.registered_on ?? '' }) }}>Изменить лицензию</button>}</div>
               {l.registered_on && <div className="muted small">Зарегистрирована {dateRu(l.registered_on)} · сроки рассчитаны по условиям пользования недрами</div>}
               <table className="t">
                 <tbody>{l.obligations.map(o => (
@@ -245,8 +245,11 @@ function Licenses({ data, canEdit }: { data: License[]; canEdit: boolean }) {
       {ed && <div className="subform" style={{ marginTop: 10 }}>
         <h3>{ed.id ? `Лицензия ${ed.number}` : 'Новая лицензия'}</h3>
         <div className="grid3">
-          <div className="field"><label>Карьер</label><select className="input" value={ed.quarry_id} onChange={e => setEd({ ...ed, quarry_id: Number(e.target.value) })}>
-            {quarries.data?.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}</select></div>
+          <div className="field"><label>Карьеры на участке</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', paddingTop: 8 }}>
+              {quarries.data?.map(q => <label key={q.id} style={{ display: 'flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
+                <input type="checkbox" checked={ed.quarry_ids.includes(q.id)} onChange={e => setEd({ ...ed, quarry_ids: e.target.checked ? [...ed.quarry_ids, q.id] : ed.quarry_ids.filter(x => x !== q.id) })} />{q.name}</label>)}
+            </div></div>
           <div className="field"><label>Номер (серия, номер, тип)</label><input className="input" value={ed.number} placeholder="БРН 034753 ТП" onChange={e => setEd({ ...ed, number: e.target.value })} /></div>
           <div className="field"><label>Вид пользования</label><select className="input" value={ed.kind} onChange={e => setEd({ ...ed, kind: e.target.value as LicForm['kind'] })}>
             <option value="geology">Геологическое изучение (ТП)</option><option value="mining">Разведка и добыча (ТЭ)</option></select></div>
@@ -263,10 +266,10 @@ function Licenses({ data, canEdit }: { data: License[]; canEdit: boolean }) {
         {!ed.id && <div className="muted small">Сроки обязательств — проект, экспертиза, рекультивация, ежегодные отчёты — будут рассчитаны автоматически от даты регистрации</div>}
         {err && <div className="alert err">{err}</div>}
         <div className="grid2"><button className="btn btn-light" onClick={() => setEd(null)}>Отмена</button>
-          <button className="btn btn-main" disabled={!ed.number || !ed.valid_to} onClick={save}>Сохранить</button></div>
+          <button className="btn btn-main" disabled={!ed.number || !ed.valid_to || !ed.quarry_ids.length} onClick={save}>Сохранить</button></div>
       </div>}
       {err && !ed && <div className="alert err">{err}</div>}
-      <div className="muted small" style={{ marginTop: 8 }}>Нажмите на лицензию, чтобы открыть её обязательства. Система предупреждает за 180 дней до окончания лицензии и за 45 дней до срока обязательства.</div>
+      <div className="muted small" style={{ marginTop: 8 }}>Нажмите на лицензию, чтобы открыть её обязательства. Карьер относится к одному участку недр: если отметить его в другой лицензии, прежняя привязка снимется. Система предупреждает за 180 дней до окончания лицензии и за 45 дней до срока обязательства.</div>
     </div>
   )
 }

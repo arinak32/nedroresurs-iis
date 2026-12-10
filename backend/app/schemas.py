@@ -342,7 +342,7 @@ class ContractOut(BaseModel):
 
 
 class LicenseIn(BaseModel):
-    quarry_id: int
+    quarry_ids: list[int] = Field(min_length=1)   # карьеры в границах участка недр
     number: str = Field(min_length=1, max_length=50)
     valid_to: date
     kind: Literal["geology", "mining"] = "mining"
@@ -368,8 +368,8 @@ class ObligationOut(BaseModel):
 
 class LicenseOut(BaseModel):
     id: int
-    quarry_id: int
-    quarry_name: str
+    quarry_ids: list[int]
+    quarry_names: list[str]
     number: str
     valid_to: date
     kind: str

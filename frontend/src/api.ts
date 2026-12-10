@@ -101,7 +101,7 @@ export interface Contract {
 }
 export interface Obligation { id: number; title: string; due_date: string; done_on: string | null; status: 'done' | 'overdue' | 'soon' | 'planned'; days_left: number }
 export interface License {
-  id: number; quarry_id: number; quarry_name: string; number: string; valid_to: string; status: 'ok' | 'warn' | 'expired'; days_left: number
+  id: number; quarry_ids: number[]; quarry_names: string[]; number: string; valid_to: string; status: 'ok' | 'warn' | 'expired'; days_left: number
   kind: 'geology' | 'mining'; kind_ru: string; area_name: string | null; location: string | null; resources_m3: string | null
   registered_on: string | null; obligations: Obligation[]
 }
