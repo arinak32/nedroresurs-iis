@@ -220,6 +220,12 @@ def attention(db: Session, day: date) -> list[dict]:
             add("warn", "Договор истекает",
                 f"{who}: до {c.date_to:%d.%m}, осталось {rest} м³", "/contracts")
     for lic in db.scalars(select(License)):
+        for ob in lic.obligations:
+            ost, odays = contracts.obligation_status(ob, day)
+            if ost == "overdue":
+                add("err", "Обязательство по лицензии", f"{lic.number}: {ob.title.lower()}", "/contracts")
+            elif ost == "soon":
+                add("warn", "Срок по лицензии", f"{lic.number}: через {odays} дн. — {ob.title.lower()}", "/contracts")
         st, days = contracts.license_status(lic, day)
         if st == "expired":
             add("err", "Лицензия на недра", f"{lic.number}: срок истёк", "/contracts")

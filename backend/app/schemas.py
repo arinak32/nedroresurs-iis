@@ -1,6 +1,8 @@
 from datetime import date, datetime
 from decimal import Decimal
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from .models import ClientType, DeliveryMethod, OrderSource, OrderStatus, Role, VehicleKind, VehicleStatus
@@ -343,6 +345,25 @@ class LicenseIn(BaseModel):
     quarry_id: int
     number: str = Field(min_length=1, max_length=50)
     valid_to: date
+    kind: Literal["geology", "mining"] = "mining"
+    area_name: str | None = Field(default=None, max_length=100)
+    location: str | None = Field(default=None, max_length=200)
+    resources_m3: Decimal | None = Field(default=None, ge=0)
+    registered_on: date | None = None
+
+
+class ObligationIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    due_date: date
+
+
+class ObligationOut(BaseModel):
+    id: int
+    title: str
+    due_date: date
+    done_on: date | None
+    status: str
+    days_left: int
 
 
 class LicenseOut(BaseModel):
@@ -351,8 +372,15 @@ class LicenseOut(BaseModel):
     quarry_name: str
     number: str
     valid_to: date
+    kind: str
+    kind_ru: str
+    area_name: str | None
+    location: str | None
+    resources_m3: Decimal | None
+    registered_on: date | None
     status: str
     days_left: int
+    obligations: list[ObligationOut]
 
 
 class DocumentOut(BaseModel):

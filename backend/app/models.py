@@ -144,6 +144,25 @@ class License(Base):
     quarry_id: Mapped[int] = mapped_column(ForeignKey("quarries.id"))
     number: Mapped[str] = mapped_column(String(50))
     valid_to: Mapped[date] = mapped_column(Date)
+    # вид пользования: geology — геологическое изучение (ТП), mining — разведка и добыча (ТЭ)
+    kind: Mapped[str] = mapped_column(String(20), server_default="mining")
+    area_name: Mapped[str | None] = mapped_column(String(100))        # наименование участка недр
+    location: Mapped[str | None] = mapped_column(String(200))         # расположение участка
+    resources_m3: Mapped[Decimal | None] = mapped_column(Numeric(12, 0))  # ресурсы/запасы песка, м³
+    registered_on: Mapped[date | None] = mapped_column(Date)          # дата государственной регистрации
+    obligations: Mapped[list["LicenseObligation"]] = relationship(
+        back_populates="license", cascade="all, delete-orphan", order_by="LicenseObligation.due_date")
+
+
+class LicenseObligation(Base):
+    """Обязательство по условиям пользования недрами со сроком исполнения."""
+    __tablename__ = "license_obligations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    license_id: Mapped[int] = mapped_column(ForeignKey("licenses.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    due_date: Mapped[date] = mapped_column(Date)
+    done_on: Mapped[date | None] = mapped_column(Date)
+    license: Mapped[License] = relationship(back_populates="obligations")
 
 
 class ProductionRecord(Base):

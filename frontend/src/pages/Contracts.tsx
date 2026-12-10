@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { api, openFile, type Quote, type Client, type Contract, type ContractStatus, type License, type Product, type Quarry } from '../api'
 import { useAuth } from '../auth'
 import { Head } from '../components/Layout'
@@ -186,42 +186,87 @@ function ContractForm({ c, onClose, onSaved }: { c: Contract | null; onClose: ()
   )
 }
 
+const OB: Record<string, [string, string]> = { done: ['Выполнено', 'ok'], overdue: ['Просрочено', 'err'], soon: ['Скоро срок', 'warn'], planned: ['Запланировано', 'sand'] }
+type LicForm = { id: number | null; quarry_id: number; number: string; valid_to: string; kind: 'geology' | 'mining'; area_name: string; location: string; resources_m3: string; registered_on: string }
+
 function Licenses({ data, canEdit }: { data: License[]; canEdit: boolean }) {
   const qc = useQueryClient()
   const quarries = useQuery({ queryKey: ['quarries'], queryFn: () => api.get<Quarry[]>('/api/quarries') })
-  const [ed, setEd] = useState<{ id: number | null; quarry_id: number; number: string; valid_to: string } | null>(null)
+  const [ed, setEd] = useState<LicForm | null>(null)
+  const [open, setOpen] = useState<number | null>(null)
+  const [newOb, setNewOb] = useState({ title: '', due_date: '' })
   const [err, setErr] = useState('')
-  const save = async () => {
-    setErr('')
-    try {
-      const body = { quarry_id: ed!.quarry_id, number: ed!.number, valid_to: ed!.valid_to }
-      if (ed!.id) await api.put(`/api/licenses/${ed!.id}`, body); else await api.post('/api/licenses', body)
-      qc.invalidateQueries({ queryKey: ['licenses'] }); setEd(null)
-    } catch (e) { setErr((e as Error).message) }
-  }
+  const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); qc.invalidateQueries({ queryKey: ['licenses'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }) } catch (e) { setErr((e as Error).message) } }
+  const save = () => run(async () => {
+    const body = { quarry_id: ed!.quarry_id, number: ed!.number, valid_to: ed!.valid_to, kind: ed!.kind, area_name: ed!.area_name || null,
+      location: ed!.location || null, resources_m3: ed!.resources_m3 ? Number(ed!.resources_m3) : null, registered_on: ed!.registered_on || null }
+    if (ed!.id) await api.put(`/api/licenses/${ed!.id}`, body); else await api.post('/api/licenses', body)
+    setEd(null)
+  })
+  const next = (l: License) => l.obligations.find(o => !o.done_on)
   return (
     <div className="card">
       <div className="head"><h3 className="t">Лицензии на пользование недрами</h3>
-        {canEdit && <button className="btn btn-text" onClick={() => setEd({ id: null, quarry_id: quarries.data?.[0]?.id ?? 0, number: '', valid_to: '' })}>Добавить +</button>}</div>
+        {canEdit && <button className="btn btn-text" onClick={() => setEd({ id: null, quarry_id: quarries.data?.[0]?.id ?? 0, number: '', valid_to: '', kind: 'mining', area_name: '', location: '', resources_m3: '', registered_on: '' })}>Добавить +</button>}</div>
       <table className="t" style={{ marginTop: 8 }}>
-        <thead><tr><th>Карьер</th><th>Номер лицензии</th><th>Действует до</th><th>Статус</th>{canEdit && <th />}</tr></thead>
-        <tbody>{data.map(l => (
-          <tr key={l.id}><td>{l.quarry_name}</td><td>{l.number}</td><td>{dateRu(l.valid_to)}</td>
-            <td><span className={`chip ${l.status === 'ok' ? 'ok' : l.status === 'warn' ? 'warn' : 'err'}`}>{l.status === 'ok' ? 'Действует' : l.status === 'warn' ? `${plural(l.days_left, 'день', 'дня', 'дней')}` : 'Истекла'}</span></td>
-            {canEdit && <td><button className="btn btn-text" onClick={() => setEd({ id: l.id, quarry_id: l.quarry_id, number: l.number, valid_to: l.valid_to })}>Изменить</button></td>}</tr>))}</tbody>
+        <thead><tr><th>Карьер</th><th>Лицензия</th><th>Участок</th><th>Ресурсы</th><th>Действует до</th><th>Ближайший срок</th><th>Статус</th></tr></thead>
+        <tbody>{data.map(l => { const n = next(l); return (<Fragment key={l.id}>
+          <tr className={`click ${open === l.id ? 'sel' : ''}`} onClick={() => setOpen(open === l.id ? null : l.id)}>
+            <td style={{ whiteSpace: 'nowrap' }}>{l.quarry_name}</td>
+            <td><b style={{ whiteSpace: 'nowrap' }}>{l.number}</b><div className="sub">{l.kind_ru}</div></td>
+            <td>{l.area_name ? `«${l.area_name}»` : '—'}<div className="sub">{l.location}</div></td>
+            <td style={{ whiteSpace: 'nowrap' }}>{l.resources_m3 ? m3(l.resources_m3) : '—'}</td>
+            <td>{dateRu(l.valid_to)}</td>
+            <td>{n ? <><span className={OB[n.status][1] === 'err' ? 'warn-t' : ''}>{dateRu(n.due_date)}</span><div className="sub">{n.title}</div></> : '—'}</td>
+            <td><span className={`chip ${l.status === 'ok' ? 'ok' : l.status === 'warn' ? 'warn' : 'err'}`}>{l.status === 'ok' ? 'Действует' : l.status === 'warn' ? plural(l.days_left, 'день', 'дня', 'дней') : 'Истекла'}</span></td>
+          </tr>
+          {open === l.id && <tr><td colSpan={7}>
+            <div className="subform">
+              <div className="head"><h3 className="t">Обязательства по лицензии {l.number}</h3>
+                {canEdit && <button className="btn btn-text" onClick={e => { e.stopPropagation(); setEd({ id: l.id, quarry_id: l.quarry_id, number: l.number, valid_to: l.valid_to, kind: l.kind, area_name: l.area_name ?? '', location: l.location ?? '', resources_m3: l.resources_m3 ? String(Number(l.resources_m3)) : '', registered_on: l.registered_on ?? '' }) }}>Изменить лицензию</button>}</div>
+              {l.registered_on && <div className="muted small">Зарегистрирована {dateRu(l.registered_on)} · сроки рассчитаны по условиям пользования недрами</div>}
+              <table className="t">
+                <tbody>{l.obligations.map(o => (
+                  <tr key={o.id}><td style={{ width: 110 }}>{dateRu(o.due_date)}</td><td>{o.title}</td>
+                    <td style={{ width: 140 }}><span className={`chip ${OB[o.status][1]}`}>{o.status === 'soon' ? `через ${plural(o.days_left, 'день', 'дня', 'дней')}` : OB[o.status][0]}</span></td>
+                    {canEdit && <td style={{ width: 120 }}><button className="btn btn-text" onClick={() => run(() => api.post(`/api/obligations/${o.id}/done`, {}))}>{o.done_on ? 'Снять отметку' : 'Выполнено'}</button></td>}</tr>))}</tbody>
+              </table>
+              {canEdit && <div className="grid3" style={{ alignItems: 'end' }}>
+                <div className="field" style={{ gridColumn: 'span 2' }}><label>Новое обязательство</label><input className="input" value={newOb.title} placeholder="Например: согласовать план горных работ" onChange={e => setNewOb({ ...newOb, title: e.target.value })} /></div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input className="input" type="date" value={newOb.due_date} onChange={e => setNewOb({ ...newOb, due_date: e.target.value })} />
+                  <button className="btn btn-main" disabled={newOb.title.length < 3 || !newOb.due_date} onClick={() => run(async () => { await api.post(`/api/licenses/${l.id}/obligations`, newOb); setNewOb({ title: '', due_date: '' }) })}>+</button>
+                </div>
+              </div>}
+            </div>
+          </td></tr>}
+        </Fragment>) })}</tbody>
       </table>
       {ed && <div className="subform" style={{ marginTop: 10 }}>
+        <h3>{ed.id ? `Лицензия ${ed.number}` : 'Новая лицензия'}</h3>
         <div className="grid3">
           <div className="field"><label>Карьер</label><select className="input" value={ed.quarry_id} onChange={e => setEd({ ...ed, quarry_id: Number(e.target.value) })}>
             {quarries.data?.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}</select></div>
-          <div className="field"><label>Номер</label><input className="input" value={ed.number} onChange={e => setEd({ ...ed, number: e.target.value })} /></div>
+          <div className="field"><label>Номер (серия, номер, тип)</label><input className="input" value={ed.number} placeholder="БРН 034753 ТП" onChange={e => setEd({ ...ed, number: e.target.value })} /></div>
+          <div className="field"><label>Вид пользования</label><select className="input" value={ed.kind} onChange={e => setEd({ ...ed, kind: e.target.value as LicForm['kind'] })}>
+            <option value="geology">Геологическое изучение (ТП)</option><option value="mining">Разведка и добыча (ТЭ)</option></select></div>
+        </div>
+        <div className="grid3">
+          <div className="field"><label>Участок недр</label><input className="input" value={ed.area_name} onChange={e => setEd({ ...ed, area_name: e.target.value })} /></div>
+          <div className="field" style={{ gridColumn: 'span 2' }}><label>Расположение</label><input className="input" value={ed.location} onChange={e => setEd({ ...ed, location: e.target.value })} /></div>
+        </div>
+        <div className="grid3">
+          <div className="field"><label>Ресурсы песка, м³</label><input className="input" type="number" value={ed.resources_m3} onChange={e => setEd({ ...ed, resources_m3: e.target.value })} /></div>
+          <div className="field"><label>Дата регистрации</label><input className="input" type="date" value={ed.registered_on} onChange={e => setEd({ ...ed, registered_on: e.target.value })} /></div>
           <div className="field"><label>Действует до</label><input className="input" type="date" value={ed.valid_to} onChange={e => setEd({ ...ed, valid_to: e.target.value })} /></div>
         </div>
+        {!ed.id && <div className="muted small">Сроки обязательств — проект, экспертиза, рекультивация, ежегодные отчёты — будут рассчитаны автоматически от даты регистрации</div>}
         {err && <div className="alert err">{err}</div>}
         <div className="grid2"><button className="btn btn-light" onClick={() => setEd(null)}>Отмена</button>
           <button className="btn btn-main" disabled={!ed.number || !ed.valid_to} onClick={save}>Сохранить</button></div>
       </div>}
-      <div className="muted small" style={{ marginTop: 8 }}>Система предупреждает за 180 дней до окончания срока лицензии</div>
+      {err && !ed && <div className="alert err">{err}</div>}
+      <div className="muted small" style={{ marginTop: 8 }}>Нажмите на лицензию, чтобы открыть её обязательства. Система предупреждает за 180 дней до окончания лицензии и за 45 дней до срока обязательства.</div>
     </div>
   )
 }

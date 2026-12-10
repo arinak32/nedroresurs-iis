@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Client, ClientAddress, Contract, DeliveryMethod, License, Product, Quarry, Role
-from ..schemas import ContractIn, ContractOut, LicenseIn, LicenseOut
+from ..models import Client, ClientAddress, Contract, DeliveryMethod, License, LicenseObligation, Product, Quarry, Role
+from ..schemas import ContractIn, ContractOut, LicenseIn, LicenseOut, ObligationIn, ObligationOut
 from ..security import require
 from ..services import contracts as svc
 from ..services import documents
@@ -80,10 +80,18 @@ def contract_pdf(contract_id: int, db: Session = Depends(get_db)):
                     headers={"Content-Disposition": f'inline; filename="contract-{c.id}.pdf"'})
 
 
+def o_out(ob: LicenseObligation) -> ObligationOut:
+    st, days = svc.obligation_status(ob)
+    return ObligationOut(id=ob.id, title=ob.title, due_date=ob.due_date, done_on=ob.done_on, status=st, days_left=days)
+
+
 def l_out(db: Session, lic: License) -> LicenseOut:
     st, days = svc.license_status(lic)
     return LicenseOut(id=lic.id, quarry_id=lic.quarry_id, quarry_name=db.get(Quarry, lic.quarry_id).name,
-                      number=lic.number, valid_to=lic.valid_to, status=st, days_left=days)
+                      number=lic.number, valid_to=lic.valid_to, kind=lic.kind, kind_ru=svc.KIND_RU.get(lic.kind, lic.kind),
+                      area_name=lic.area_name, location=lic.location, resources_m3=lic.resources_m3,
+                      registered_on=lic.registered_on, status=st, days_left=days,
+                      obligations=[o_out(o) for o in lic.obligations])
 
 
 @router.get("/licenses", response_model=list[LicenseOut], dependencies=[Depends(require(*READ))])
@@ -96,6 +104,7 @@ def add_license(data: LicenseIn, db: Session = Depends(get_db)):
     if db.get(Quarry, data.quarry_id) is None:
         raise HTTPException(422, "Карьер не найден")
     lic = License(**data.model_dump())
+    lic.obligations = svc.default_obligations(lic)  # сроки по типовым условиям пользования недрами
     db.add(lic)
     db.commit()
     return l_out(db, lic)
@@ -110,3 +119,26 @@ def edit_license(license_id: int, data: LicenseIn, db: Session = Depends(get_db)
         setattr(lic, k, v)
     db.commit()
     return l_out(db, lic)
+
+
+@router.post("/licenses/{license_id}/obligations", response_model=LicenseOut, status_code=201,
+             summary="Добавить обязательство по лицензии", dependencies=[Depends(require(*EDIT))])
+def add_obligation(license_id: int, data: ObligationIn, db: Session = Depends(get_db)):
+    lic = db.get(License, license_id)
+    if lic is None:
+        raise HTTPException(404, "Лицензия не найдена")
+    lic.obligations.append(LicenseObligation(**data.model_dump()))
+    db.commit()
+    db.refresh(lic)
+    return l_out(db, lic)
+
+
+@router.post("/obligations/{obligation_id}/done", response_model=ObligationOut,
+             summary="Отметить обязательство выполненным (повторно — снять отметку)", dependencies=[Depends(require(*EDIT))])
+def toggle_obligation(obligation_id: int, db: Session = Depends(get_db)):
+    ob = db.get(LicenseObligation, obligation_id)
+    if ob is None:
+        raise HTTPException(404, "Обязательство не найдено")
+    ob.done_on = None if ob.done_on else date.today()
+    db.commit()
+    return o_out(ob)

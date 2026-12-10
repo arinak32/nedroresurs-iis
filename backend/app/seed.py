@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from .config import settings
 from .db import SessionLocal
+from .services import contracts
 from .models import (Client, ClientAddress, ClientType, License, MovementKind, Product, Quarry, Role, StockMovement,
                      StorageSite, User, Vehicle, VehicleKind)
 from .security import hash_password
@@ -45,10 +46,24 @@ def seed_reference(db):
                 Quarry(site_id=s2.id, name="Карьер №4", lat=B_LAT + 0.011, lon=B_LON + 0.006)]
     db.add_all(quarries)
     db.flush()
-    # номера и сроки лицензий — условные, юрист заменит их реальными
-    for q, (num, to) in zip(quarries, [("БРН 0001 ТЭ", date(2031, 3, 15)), ("БРН 0002 ТЭ", date(2031, 3, 15)),
-                                       ("БРН 0003 ТЭ", date(2027, 7, 1)), ("БРН 0004 ТЭ", date(2027, 7, 1))]):
-        db.add(License(quarry_id=q.id, number=num, valid_to=to))
+    # лицензии на участки №1 и №2 — по документам предприятия; №3 и №4 — условные, юрист заменит их
+    lic_data = [
+        dict(number="БРН 034753 ТП", kind="geology", area_name="Лесозавод-3", resources_m3=Decimal(280349),
+             location="Брянский район, 4,5 км севернее н. п. Стяжное", registered_on=date(2025, 7, 4), valid_to=date(2027, 7, 4)),
+        dict(number="БРН 034754 ТП", kind="geology", area_name="Объездной-2", resources_m3=Decimal(295958),
+             location="Брянский район, 4,0 км севернее н. п. Стяжное", registered_on=date(2025, 7, 4), valid_to=date(2027, 7, 4)),
+        dict(number="БРН 0003 ТЭ", kind="mining", area_name="Участок №3", location="Брянский район",
+             registered_on=date(2021, 3, 15), valid_to=date(2031, 3, 15)),
+        dict(number="БРН 0004 ТЭ", kind="mining", area_name="Участок №4", location="Брянский район",
+             registered_on=date(2021, 3, 15), valid_to=date(2031, 3, 15)),
+    ]
+    for q, data in zip(quarries, lic_data):
+        lic = License(quarry_id=q.id, **data)
+        lic.obligations = contracts.default_obligations(lic)
+        for ob in lic.obligations:          # прошедшие сроки считаем выполненными
+            if ob.due_date < date.today():
+                ob.done_on = ob.due_date
+        db.add(lic)
     # пробег и моточасы — условные начальные значения, механик заменит их фактическими
     for i in range(1, 9):
         km = 138000 + i * 3100

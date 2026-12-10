@@ -99,7 +99,12 @@ export interface Contract {
   signed_date: string | null; procurement_no: string | null; method: 'delivery' | 'pickup'; address_id: number | null
   address: string | null; payment_terms: string | null; status: ContractStatus; days_left: number
 }
-export interface License { id: number; quarry_id: number; quarry_name: string; number: string; valid_to: string; status: 'ok' | 'warn' | 'expired'; days_left: number }
+export interface Obligation { id: number; title: string; due_date: string; done_on: string | null; status: 'done' | 'overdue' | 'soon' | 'planned'; days_left: number }
+export interface License {
+  id: number; quarry_id: number; quarry_name: string; number: string; valid_to: string; status: 'ok' | 'warn' | 'expired'; days_left: number
+  kind: 'geology' | 'mining'; kind_ru: string; area_name: string | null; location: string | null; resources_m3: string | null
+  registered_on: string | null; obligations: Obligation[]
+}
 export type DocKind = 'invoice' | 'waybill' | 'upd'
 export interface Doc {
   id: number; kind: DocKind; number: string; doc_date: string; order_id: number; order_number: string; client_name: string

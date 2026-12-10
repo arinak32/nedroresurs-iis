@@ -140,3 +140,37 @@ def test_document_time_is_moscow():
     from app.services.documents import local_time
     # сервер в контейнере работает в UTC, а в накладной время должно быть московским
     assert local_time(datetime(2026, 12, 6, 4, 47, tzinfo=timezone.utc)) == "06.12.2026 07:47"
+
+
+def test_license_obligations():
+    from app.models import License
+    from app.services.contracts import default_obligations, obligation_status
+    lic = License(number="БРН 034753 ТП", kind="geology", registered_on=date(2025, 7, 4), valid_to=date(2027, 7, 4))
+    obs = {o.title.split()[0]: o.due_date for o in default_obligations(lic)}
+    # сроки из условий пользования недрами: проект — 6 мес., экспертиза — 22 мес., рекультивация — за 12 мес. до конца
+    assert obs["Утвердить"] == date(2026, 1, 4)
+    assert obs["Представить"] == date(2027, 5, 4)
+    assert obs["Подготовить"] == date(2026, 7, 4)
+    reports = [o.due_date for o in default_obligations(lic) if o.title.startswith("Годовой")]
+    assert reports == [date(2026, 2, 15), date(2027, 2, 15)]
+    ob = default_obligations(lic)[0]
+    assert obligation_status(ob, date(2026, 1, 10))[0] == "overdue"
+    assert obligation_status(ob, date(2025, 12, 1))[0] == "soon"
+
+
+def test_license_api_and_attention(client, manager):
+    law = login(client, "lawyer")
+    lics = client.get("/api/licenses", headers=law).json()
+    real = next(x for x in lics if x["number"] == "БРН 034753 ТП")
+    assert real["kind_ru"] == "геологическое изучение" and real["area_name"] == "Лесозавод-3" and float(real["resources_m3"]) == 280349
+    assert len(real["obligations"]) >= 4
+    r = client.post(f"/api/licenses/{real['id']}/obligations", headers=law,
+                    json={"title": "Согласовать план горных работ", "due_date": (date.today() + timedelta(days=10)).isoformat()})
+    ob = next(o for o in r.json()["obligations"] if o["title"] == "Согласовать план горных работ")
+    assert ob["status"] == "soon"
+    att = client.get("/api/dashboard", headers=manager).json()["attention"]
+    assert any(a["title"] == "Срок по лицензии" for a in att)
+    assert client.post(f"/api/obligations/{ob['id']}/done", headers=law).json()["status"] == "done"
+    assert client.post(f"/api/obligations/{ob['id']}/done", headers=manager).status_code == 403
+    att = client.get("/api/dashboard", headers=manager).json()["attention"]
+    assert not any("горных работ" in a["text"] for a in att)
