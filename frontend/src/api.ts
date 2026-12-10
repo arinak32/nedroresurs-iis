@@ -139,7 +139,7 @@ export interface Dashboard {
     contract_number: string | null; contract_volume: number | null; procurement_no: string | null; address: string | null; distance_km: number | null
     desired_date: string | null; status: OrderStatus; trips_left: number; amount: number; paid_pct: number }
   stock: { sites: { name: string; product_name: string; volume_m3: number; capacity_m3: number; fill_pct: number }[]; produced_today: number }
-  sales: { month: string; label: string; volume_m3: number }[]
+  sales: { month: string; label: string; volume_m3: number; partial: boolean }[]
   forecast: null | { month: string; plan_m3: number; model: string; mape: number | null; values: { month: string; label: string; value_m3: number }[] }
   orders_month: { total: number; groups: { key: 'done' | 'in_work' | 'new' | 'cancelled'; count: number; pct: number }[] }
   production_week: { days: { date: string; volume_m3: number }[]; total: number; change_pct: number | null }

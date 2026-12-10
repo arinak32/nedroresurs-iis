@@ -144,7 +144,11 @@ function Sales({ d }: { d: Dashboard }) {
   const max = Math.max(...vals, 1)
   const x = (i: number) => P + i * (W - 2 * P) / (vals.length - 1)
   const y = (v: number) => H - P - v / max * (H - 2 * P - 10)
-  const line = vals.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join(' ')
+  // незаконченный текущий месяц рисуется пунктиром, чтобы не выглядеть как падение продаж
+  const partial = d.sales[d.sales.length - 1]?.partial
+  const full = partial ? vals.slice(0, -1) : vals
+  const line = full.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join(' ')
+  const tail = partial ? `M${x(vals.length - 2)},${y(vals[vals.length - 2])} L${x(vals.length - 1)},${y(vals[vals.length - 1])}` : ''
   const total = vals.reduce((a, b) => a + b, 0)
   return (
     <div className="card grow dash-card">
@@ -152,13 +156,14 @@ function Sales({ d }: { d: Dashboard }) {
       <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ width: '100%', height: 'auto' }}>
         <defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--sand)" stopOpacity=".25" /><stop offset="1" stopColor="var(--sand)" stopOpacity="0" /></linearGradient></defs>
         {[0.25, 0.5, 0.75].map(k => <line key={k} x1={P} x2={W - P} y1={H * k} y2={H * k} stroke="var(--line)" />)}
-        <path d={`${line} L${x(vals.length - 1)},${H - P} L${x(0)},${H - P} Z`} fill="url(#sg)" />
+        <path d={`${line} L${x(full.length - 1)},${H - P} L${x(0)},${H - P} Z`} fill="url(#sg)" />
         <path d={line} fill="none" stroke="var(--sand)" strokeWidth={2.5} />
+        {tail && <path d={tail} fill="none" stroke="var(--sand)" strokeWidth={2} strokeDasharray="5 5" opacity={0.7} />}
         {vals.map((v, i) => <g key={i}><circle cx={x(i)} cy={y(v)} r={4.5} fill="#fff" stroke="var(--sand)" strokeWidth={2} />
           {v > 0 && <title>{d.sales[i].label}: {num(v)} м³</title>}
-          <text x={x(i)} y={H + 16} textAnchor="middle" fontSize={11} fill="var(--text-2)">{d.sales[i].label}</text></g>)}
+          <text x={x(i)} y={H + 16} textAnchor="middle" fontSize={11} fill="var(--text-2)">{d.sales[i].label}{d.sales[i].partial ? '*' : ''}</text></g>)}
       </svg>
-      {total === vals[vals.length - 1] && <div className="muted small">История продаж прошлых месяцев появится после загрузки данных (этап 6)</div>}
+      {partial && <div className="muted small">* {MONTH_NOM[new Date(d.date).getMonth()]} — по {new Date(d.date).getDate()}-е число, месяц ещё не закончился</div>}
     </div>
   )
 }

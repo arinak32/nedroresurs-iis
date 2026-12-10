@@ -27,6 +27,18 @@ def next_number(db: Session, kind: DocKind) -> str:
     return str(int(last or 0) + 1)
 
 
+def create_pickup_upd(db: Session, order: Order) -> Document:
+    """УПД на отгрузку в транспорт клиента (самовывоз): транспортную накладную оформляет перевозчик — клиент."""
+    unit = Decimal(order.price_m3) + Decimal(order.delivery_m3)
+    amount = (unit * Decimal(order.volume_m3)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    doc = Document(kind=DocKind.upd, number=next_number(db, DocKind.upd), doc_date=date.today(), order_id=order.id,
+                   volume_m3=order.volume_m3, amount=amount, vat=pricing.vat_included(amount, Decimal(order.vat_rate)),
+                   paid_amount=Decimal(0))
+    db.add(doc)
+    db.flush()
+    return doc
+
+
 def create_invoice(db: Session, order: Order) -> Document:
     """Счёт на оплату всего заказа (один на заказ)."""
     doc = db.scalar(select(Document).where(Document.order_id == order.id, Document.kind == DocKind.invoice))

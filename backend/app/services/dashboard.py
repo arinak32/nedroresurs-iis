@@ -111,7 +111,8 @@ def sales(db: Session, day: date, months: int = 12) -> list[dict]:
     out = []
     for i in range(months):
         ms = month_start(start, i)
-        out.append({"month": ms, "label": MONTHS[ms.month - 1], "volume_m3": _f(rows.get(ms))})
+        out.append({"month": ms, "label": MONTHS[ms.month - 1], "volume_m3": _f(rows.get(ms)),
+                    "partial": ms == month_start(day)})   # текущий месяц ещё не закончился
     return out
 
 

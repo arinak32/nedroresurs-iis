@@ -11,7 +11,8 @@ class Settings(BaseSettings):
     jwt_hours: int = 12  # срок действия токена = длительность смены
     seed_password: str | None = None
     frontend_url: str = "http://localhost:8080"
-    timezone: str = "Europe/Moscow"  # часовой пояс предприятия для времени в документах
+    timezone: str = "Europe/Moscow"
+    demo_history: bool = True  # сгенерировать демонстрационную историю на пустой базе (DEMO_HISTORY=0 — не генерировать)  # часовой пояс предприятия для времени в документах
     # стоянка самосвалов у карьеров (пос. Свень, Брянский район) — точка отсчёта расстояний
     base_lat: float = 53.105
     base_lon: float = 34.303

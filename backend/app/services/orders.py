@@ -89,6 +89,7 @@ def change_status(db: Session, order: Order, action: str) -> Order:
         site = stock.site_for_product(db, order.product_id)
         stock.add_movement(db, site.id, MovementKind.shipment, -Decimal(order.volume_m3), order_id=order.id,
                            comment=f"Самовывоз по заказу {order.number}")
+        documents.create_pickup_upd(db, order)
     if action == "issue_invoice":
         documents.create_invoice(db, order)
     if action == "mark_paid":
