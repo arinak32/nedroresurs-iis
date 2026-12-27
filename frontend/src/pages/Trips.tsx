@@ -164,7 +164,9 @@ function Compare({ plan }: { plan: Plan }) {
       <h3>Оптимизация плана</h3>
       <div className="muted small">{st.jobs} рейс. к выполнению ({num(st.jobs_m3)} м³). Расстояния: {st.distance}.</div>
       {o ? (gain ? <div className="gain">{gain}</div>
-        : <div className="gain neutral">Все рейсы помещаются в обоих вариантах — оптимизация выровняла смены водителей</div>)
+        : <div className="gain neutral">{b.dropped
+          ? `Смены заполнены в обоих вариантах (${num(o.utilization)} %) — уложить больше рейсов нельзя, оставшиеся перейдут на следующий день`
+          : 'Все рейсы помещаются в обоих вариантах — оптимизация выровняла смены водителей'}</div>)
         : <div className="gain neutral">План рассчитан по очереди, без оптимизации</div>}
       <div className="cmp">
         <div className="h"></div><div className="h">По очереди</div><div className="h">{o ? 'Оптимизация' : ''}</div>
