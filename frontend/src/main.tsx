@@ -20,6 +20,7 @@ import Documents from './pages/Documents'
 import Contracts from './pages/Contracts'
 import Settings from './pages/Settings'
 import Overview from './pages/Overview'
+import Forecast from './pages/Forecast'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } })
 
@@ -56,6 +57,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="documents" element={<Documents />} />
               <Route path="contracts" element={<Contracts />} />
               <Route path="settings" element={<Settings />} />
+              <Route path="forecast" element={<Forecast />} />
               <Route path="*" element={<Soon />} />
             </Route>
           </Routes>

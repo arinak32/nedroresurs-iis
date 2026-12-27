@@ -140,10 +140,23 @@ export interface Dashboard {
     desired_date: string | null; status: OrderStatus; trips_left: number; amount: number; paid_pct: number }
   stock: { sites: { name: string; product_name: string; volume_m3: number; capacity_m3: number; fill_pct: number }[]; produced_today: number }
   sales: { month: string; label: string; volume_m3: number; partial: boolean }[]
-  forecast: null | { month: string; plan_m3: number; model: string; mape: number | null; values: { month: string; label: string; value_m3: number }[] }
+  forecast: null | { month: string; plan_m3: number; value_m3: number; model: string; mape: number | null; values: { month: string; label: string; value_m3: number }[] }
   orders_month: { total: number; groups: { key: 'done' | 'in_work' | 'new' | 'cancelled'; count: number; pct: number }[] }
   production_week: { days: { date: string; volume_m3: number }[]; total: number; change_pct: number | null }
   fleet: { kinds: { kind: string; label: string; total: number; working: number }[]; off: { id: number; name: string; status: string; until: string | null }[] }
   next_day: { date: string; orders: number; trucks: number; plan_status: 'draft' | 'approved' | null }
 }
 export interface Sidebar { today: { delivered: number; trips_total: number; km: number; shipped_m3: number }; badges: { orders: number; fleet: number } }
+
+// ── прогноз спроса и план добычи (этап 7)
+export type ModelKey = 'naive' | 'sarima' | 'catboost' | 'ensemble'
+export interface ForecastView {
+  product_id: number; product_name: string; capacity: number; current_stock: number; id: number | null
+  history: { month: string; value: number; partial: boolean }[]
+  created_at?: string; approved?: boolean; approved_at?: string | null; horizon?: number; auto?: boolean
+  chosen?: ModelKey; chosen_ru?: string; start_stock?: number; params?: { safety_days: number; holding: number }
+  models?: { key: ModelKey; name: string; mae: number; mape: number; n: number }[]
+  forecast?: { month: string; value: number; lower: number; upper: number; plan: number | null; contracted: number; models: Record<ModelKey, number> }[]
+  plan?: { month: string; demand: number; stock_start: number; production: number; stock_end: number; shortage: number; notes: string[]; quarries: { id: number; name: string; volume: number }[] }[]
+}
+export interface PlanParams { safety_days: number; holding: number; quarries: { quarry_id: number; cap_per_shift: number; cost_m3: number }[] }

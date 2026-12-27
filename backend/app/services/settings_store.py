@@ -67,3 +67,27 @@ def set_company(db: Session, values: dict[str, str]) -> None:
             db.add(Setting(key="co_" + key, value=value or ""))
         else:
             row.value = value or ""
+
+
+# ── параметры плана добычи: сменная производительность и затраты по карьерам, страховой запас, хранение
+PLAN_DEFAULTS = {"safety_days": 7.0, "holding": 3.0, "cap": 750.0, "cost": 120.0}
+
+
+def get_plan_params(db: Session, quarry_ids: list[int]) -> dict:
+    stored = {s.key[3:]: float(s.value) for s in db.query(Setting).filter(Setting.key.like("pl_%")).all()}
+    return {"safety_days": stored.get("safety_days", PLAN_DEFAULTS["safety_days"]),
+            "holding": stored.get("holding", PLAN_DEFAULTS["holding"]),
+            "cap": {q: stored.get(f"cap_{q}", PLAN_DEFAULTS["cap"]) for q in quarry_ids},
+            "cost": {q: stored.get(f"cost_{q}", PLAN_DEFAULTS["cost"]) for q in quarry_ids}}
+
+
+def set_plan_params(db: Session, params: dict) -> None:
+    flat = {"safety_days": params["safety_days"], "holding": params["holding"]}
+    flat.update({f"cap_{q}": v for q, v in params["cap"].items()})
+    flat.update({f"cost_{q}": v for q, v in params["cost"].items()})
+    for key, value in flat.items():
+        row = db.get(Setting, "pl_" + key)
+        if row is None:
+            db.add(Setting(key="pl_" + key, value=str(value)))
+        else:
+            row.value = str(value)

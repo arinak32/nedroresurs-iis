@@ -9,3 +9,4 @@ frontend/dist/
 osrm-data/
 backups/
 frontend/package-lock.json
+catboost_info/

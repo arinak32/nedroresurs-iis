@@ -117,17 +117,31 @@ def sales(db: Session, day: date, months: int = 12) -> list[dict]:
 
 
 def forecast(db: Session, day: date) -> dict | None:
-    """Прогноз на следующий месяц, если он уже рассчитан (модуль прогноза — этап 7)."""
-    nxt = month_start(day, 1)
-    rows = db.execute(select(ForecastValue, Forecast).join(Forecast, Forecast.id == ForecastValue.forecast_id)
-                      .where(ForecastValue.month >= month_start(day), Forecast.approved_by.is_not(None))
-                      .order_by(Forecast.created_at.desc())).all()
-    if not rows:
+    """Утверждённый прогноз на следующий месяц — сумма по видам песка (последний утверждённый по каждому)."""
+    latest = []
+    for pid in db.scalars(select(Product.id)):
+        fc = db.scalar(select(Forecast).where(Forecast.product_id == pid, Forecast.approved_by.is_not(None))
+                       .order_by(Forecast.id.desc()))
+        if fc:
+            latest.append(fc)
+    if not latest:
         return None
-    values = [{"month": v.month, "label": MONTHS[v.month.month - 1], "value_m3": _f(v.value_m3)} for v, _ in rows[:6]]
-    target = next((v for v, _ in rows if v.month == nxt), rows[0][0])
-    return {"month": target.month, "plan_m3": _f(target.plan_m3 or target.value_m3), "model": rows[0][1].model_name,
-            "mape": _f(rows[0][1].mape) if rows[0][1].mape is not None else None, "values": values}
+    nxt = month_start(day, 1)
+    by_month: dict[date, list[float]] = {}
+    for fc in latest:
+        for v in fc.values:
+            if v.month >= month_start(day):
+                acc = by_month.setdefault(v.month, [0.0, 0.0])
+                acc[0] += _f(v.value_m3)
+                acc[1] += _f(v.plan_m3 if v.plan_m3 is not None else v.value_m3)
+    if nxt not in by_month:
+        return None
+    models = sorted({fc.model_name for fc in latest})
+    from .forecast import MODEL_RU
+    mape = sum(_f(fc.mape) for fc in latest) / len(latest)
+    return {"month": nxt, "plan_m3": round(by_month[nxt][1]), "value_m3": round(by_month[nxt][0]),
+            "model": " / ".join(MODEL_RU.get(m, m) for m in models), "mape": round(mape, 1),
+            "values": [{"month": m, "label": MONTHS[m.month - 1], "value_m3": round(v[0])} for m, v in sorted(by_month.items())]}
 
 
 def orders_month(db: Session, day: date) -> dict:

@@ -359,7 +359,10 @@ class Forecast(Base):
     mape: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     metrics_json: Mapped[str | None] = mapped_column(Text)  # метрики всех сравниваемых моделей
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    values: Mapped[list["ForecastValue"]] = relationship(cascade="all, delete-orphan", order_by="ForecastValue.month")
+    plan_items: Mapped[list["PlanItem"]] = relationship(cascade="all, delete-orphan")
 
 
 class ForecastValue(Base):
@@ -371,3 +374,13 @@ class ForecastValue(Base):
     lower_m3: Mapped[Decimal | None] = mapped_column(M3)
     upper_m3: Mapped[Decimal | None] = mapped_column(M3)
     plan_m3: Mapped[Decimal | None] = mapped_column(M3)
+
+
+class PlanItem(Base):
+    """Рекомендуемая добыча на карьере за месяц — результат оптимизации плана."""
+    __tablename__ = "plan_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    forecast_id: Mapped[int] = mapped_column(ForeignKey("forecasts.id", ondelete="CASCADE"))
+    quarry_id: Mapped[int] = mapped_column(ForeignKey("quarries.id"))
+    month: Mapped[date] = mapped_column(Date)
+    volume_m3: Mapped[Decimal] = mapped_column(M3)

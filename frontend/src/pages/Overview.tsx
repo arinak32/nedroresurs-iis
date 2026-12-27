@@ -176,8 +176,8 @@ function ForecastCard({ d }: { d: Dashboard }) {
     <div className="card dash-card dash-dark" style={{ width: 380 }}>
       <div className="head"><h3 className="t" style={{ color: '#fff' }}>Прогноз спроса</h3><span className="chip dark">{MONTH_NOM[next.getMonth()]}</span></div>
       {f ? <>
-        <div><b style={{ fontSize: 40, fontWeight: 800 }}>{num(f.plan_m3)}</b> <b>м³</b></div>
-        <div style={{ color: 'var(--text-dark)' }}>рекомендуемая добыча на {MONTH_NOM[new Date(f.month).getMonth()]}</div>
+        <div><b style={{ fontSize: 40, fontWeight: 800 }}>{num(f.value_m3)}</b> <b>м³</b></div>
+        <div style={{ color: 'var(--text-dark)' }}>прогноз продаж на {MONTH_NOM[new Date(f.month).getMonth()]} · рекомендуемая добыча {num(f.plan_m3)} м³</div>
         <MiniLine values={f.values.map(v => v.value_m3)} />
         <div className="head" style={{ marginTop: 'auto' }}><span className="t small" style={{ color: 'var(--text-dark)' }}>Модель {f.model}{f.mape !== null ? ` · MAPE ${num(f.mape)} %` : ''}</span>
           <button className="btn btn-light" onClick={() => nav('/forecast')}>Открыть прогноз</button></div>
