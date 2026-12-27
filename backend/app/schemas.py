@@ -1,6 +1,5 @@
 from datetime import date, datetime
 from decimal import Decimal
-
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -227,6 +226,17 @@ class DriverShort(BaseModel):
 
 class PlanRequest(BaseModel):
     plan_date: date
+    algorithm: Literal["optimal", "baseline"] = "optimal"
+
+
+class RouteParams(BaseModel):
+    speed_kmh: float = Field(gt=10, le=90)
+    shift_h: float = Field(ge=4, le=14)
+    load_min: float = Field(ge=0, le=120)
+    unload_min: float = Field(ge=0, le=120)
+    fuel_l100: float = Field(gt=0, le=100)
+    fuel_price: float = Field(gt=0, le=1000)
+    time_limit_s: float = Field(ge=1, le=60)
 
 
 class TripOut(BaseModel):
@@ -252,6 +262,8 @@ class TripOut(BaseModel):
     wait_minutes: int = 0
     wait_reason: str | None = None
     waiting_until: datetime | None = None
+    lat: float | None = None          # точка выгрузки — для карты маршрутов
+    lon: float | None = None
 
 
 class TruckOut(BaseModel):
@@ -271,6 +283,9 @@ class PlanOut(BaseModel):
     unplanned: list[dict] = []
     orders_count: int
     blocked: list[int] = []      # рейсы на самосвалах, ушедших в ремонт после утверждения плана
+    algorithm: str | None = None
+    stats: dict | None = None    # сравнение с базовым вариантом: м³, рейсы, пробег, загрузка смены, топливо
+    points: list[dict] = []      # карьеры и стоянка — для карты
 
 
 class MoveTrip(BaseModel):

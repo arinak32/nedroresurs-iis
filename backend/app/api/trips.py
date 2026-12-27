@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -5,16 +6,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from ..config import settings
 from ..models import (Client, ClientAddress, DocKind, Order, PlanStatus, Product, Quarry, Role, RoutePlan, Trip, User,
                       Vehicle, VehicleKind)
-from ..schemas import (DeliverIn, DeliverOut, DriverDay, DriverEvent, MoveTrip, PlanOut, PlanRequest, TripOut,
-                       TruckOut, WaitIn)
+from ..schemas import (DeliverIn, DeliverOut, DriverDay, DriverEvent, MoveTrip, PlanOut, PlanRequest, RouteParams,
+                       TripOut, TruckOut, WaitIn)
 from ..security import require
-from ..services import fleet
+from ..services import fleet, settings_store
 from ..services import trips as svc
 
 router = APIRouter(prefix="/api", tags=["Рейсы"])
 PLAN_READ = (Role.director, Role.manager, Role.mechanic, Role.admin)
+PARAMS_EDIT = (Role.director, Role.admin)
 DOC_RU = {DocKind.waybill: "ТН", DocKind.upd: "УПД", DocKind.invoice: "Счёт"}
 
 
@@ -32,7 +35,8 @@ def trip_out(db: Session, t: Trip) -> TripOut:
                    vehicle_name=vehicle.name if vehicle else None, driver_name=driver.full_name if driver else None,
                    planned_m3=t.planned_m3, actual_m3=t.actual_m3, distance_km=t.distance_km, status=t.status.value,
                    loaded_at=t.loaded_at, delivered_at=t.delivered_at, wait_minutes=t.wait_minutes,
-                   wait_reason=t.wait_reason, waiting_until=t.waiting_until)
+                   wait_reason=t.wait_reason, waiting_until=t.waiting_until,
+                   lat=addr.lat if addr else None, lon=addr.lon if addr else None)
 
 
 def plan_out(db: Session, plan: RoutePlan, unplanned: list[dict] | None = None) -> PlanOut:
@@ -43,14 +47,38 @@ def plan_out(db: Session, plan: RoutePlan, unplanned: list[dict] | None = None) 
                    trucks=[TruckOut(id=v.id, name=v.name, driver_name=v.driver.full_name if v.driver else None,
                                     status=v.status.value) for v in trucks],
                    orders_count=len({t.order_id for t in trips}),
-                   blocked=[t.id for t in fleet.blocked_trips(db, plan)])
+                   blocked=[t.id for t in fleet.blocked_trips(db, plan)],
+                   algorithm=plan.algorithm, stats=json.loads(plan.stats_json) if plan.stats_json else None,
+                   points=map_points(db))
+
+
+def map_points(db: Session) -> list[dict]:
+    pts = [dict(kind="base", name="Стоянка самосвалов", lat=settings.base_lat, lon=settings.base_lon)]
+    for q in db.scalars(select(Quarry).order_by(Quarry.id)):
+        if q.lat is not None:
+            pts.append(dict(kind="quarry", name=q.name, lat=q.lat, lon=q.lon))
+    return pts
 
 
 @router.post("/route-plans", response_model=PlanOut, status_code=201, summary="Рассчитать план рейсов на дату")
 def create_plan(data: PlanRequest, db: Session = Depends(get_db), _: User = Depends(require(Role.manager))):
-    plan, unplanned = svc.build_plan(db, data.plan_date)
+    plan, unplanned = svc.build_plan(db, data.plan_date, data.algorithm)
     db.commit()
     return plan_out(db, plan, unplanned)
+
+
+@router.get("/route-params", response_model=RouteParams, summary="Параметры планирования рейсов",
+            dependencies=[Depends(require(*PLAN_READ))])
+def get_route_params(db: Session = Depends(get_db)):
+    return RouteParams(**settings_store.get_route_params(db))
+
+
+@router.put("/route-params", response_model=RouteParams, summary="Изменить параметры планирования рейсов",
+            dependencies=[Depends(require(*PARAMS_EDIT))])
+def put_route_params(data: RouteParams, db: Session = Depends(get_db)):
+    settings_store.set_route_params(db, data.model_dump())
+    db.commit()
+    return get_route_params(db)
 
 
 @router.get("/route-plans", response_model=PlanOut | None, summary="План рейсов на дату",

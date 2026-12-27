@@ -81,7 +81,7 @@ def f_sarima(monthly: pd.Series, h: int, **_) -> np.ndarray:
 
 def _features(s: pd.Series, product_id: int) -> pd.DataFrame:
     f = pd.DataFrame({"y": s})
-    f["month"], f["dow"], f["doy"], f["product"] = s.index.month, s.index.dayofweek, s.index.dayofyear, product_id
+    f["month"], f["dow"], f["doy"], f["product"] = s.index.month, s.index.day_of_week, s.index.day_of_year, product_id
     f["ly"] = np.log1p(s.rolling(15, center=True, min_periods=1).mean().shift(364))    # те же дни год назад
     f["ly28"] = np.log1p(s.rolling(28, min_periods=1).mean().shift(364))
     return f

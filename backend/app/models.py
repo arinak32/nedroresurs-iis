@@ -306,6 +306,8 @@ class RoutePlan(Base):
     status: Mapped[PlanStatus] = mapped_column(pg_enum(PlanStatus, "plan_status"), default=PlanStatus.draft)
     total_km: Mapped[Decimal | None] = mapped_column(Numeric(10, 1))
     baseline_km: Mapped[Decimal | None] = mapped_column(Numeric(10, 1))  # «ручной» вариант для сравнения
+    algorithm: Mapped[str | None] = mapped_column(String(20))            # optimal — OR-Tools, baseline — по очереди
+    stats_json: Mapped[str | None] = mapped_column(Text)                 # показатели обоих вариантов
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

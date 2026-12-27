@@ -8,7 +8,7 @@ from .config import settings
 app = FastAPI(
     title="ИИС «Недроресурс»",
     description="Интеллектуальная информационная система управления предприятием: добыча, продажа и доставка песка.",
-    version="0.7.0",
+    version="0.8.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
 )

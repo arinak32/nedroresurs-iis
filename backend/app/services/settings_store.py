@@ -91,3 +91,24 @@ def set_plan_params(db: Session, params: dict) -> None:
             db.add(Setting(key="pl_" + key, value=str(value)))
         else:
             row.value = str(value)
+
+
+# ── параметры планирования рейсов: скорость, смена, погрузка и выгрузка, расход и цена топлива
+ROUTE_DEFAULTS = {"speed_kmh": 45.0, "shift_h": 12.0, "load_min": 15.0, "unload_min": 15.0,
+                  "fuel_l100": 35.0, "fuel_price": 74.0, "time_limit_s": 5.0}
+
+
+def get_route_params(db: Session) -> dict[str, float]:
+    stored = {s.key[3:]: float(s.value) for s in db.query(Setting).filter(Setting.key.like("rt_%")).all()}
+    return {k: stored.get(k, v) for k, v in ROUTE_DEFAULTS.items()}
+
+
+def set_route_params(db: Session, params: dict[str, float]) -> None:
+    for key, value in params.items():
+        if key not in ROUTE_DEFAULTS:
+            raise KeyError(key)
+        row = db.get(Setting, "rt_" + key)
+        if row is None:
+            db.add(Setting(key="rt_" + key, value=str(value)))
+        else:
+            row.value = str(value)

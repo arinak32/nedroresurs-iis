@@ -1,10 +1,10 @@
 """Рейсы: план на дату, ручная правка, утверждение и отметки водителя (глава 2, рисунки 2.2 и 2.4).
 
-Планирование на этом этапе — базовый «ручной» вариант, близкий к текущей практике предприятия:
-заказы берутся по очереди (срок → номер), каждый делится на рейсы по 30 м³, рейс отдаётся самосвалу
-с наименьшей загрузкой смены. Оптимизация OR-Tools (раздел 2.6.3) заменит этот алгоритм на следующем этапе,
-а базовый вариант останется для сравнения пробега.
+План рассчитывается оптимизацией OR-Tools (services/routing.py). Одновременно считается базовый вариант —
+заказы по очереди, рейс самосвалу с наименьшей загрузкой, как распределяет диспетчер вручную, —
+и показатели обоих вариантов сохраняются в плане, чтобы эффект оптимизации был виден на каждом дне.
 """
+import json
 import math
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
@@ -15,9 +15,9 @@ from sqlalchemy.orm import Session
 
 from ..models import (DeliveryMethod, DocKind, Document, MovementKind, Order, OrderStatus, PlanStatus, Quarry,
                       RoutePlan, Trip, TripStatus, User, Vehicle, VehicleKind, VehicleStatus)
-from . import documents, pricing, settings_store, stock
+from . import documents, pricing, routing, settings_store, stock
 
-SPEED_KMH = 45        # средняя скорость самосвала
+SPEED_KMH = 45        # средняя скорость самосвала (по умолчанию; меняется в параметрах рейсов)
 LOAD_UNLOAD_H = 0.5   # погрузка и выгрузка за рейс
 SHIFT_H = 12          # продолжительность смены
 WAIT_STEPS = (15, 30, 45, 60)   # варианты доп. времени на выгрузку, мин
@@ -38,7 +38,40 @@ def remaining_m3(db: Session, order: Order, exclude_plan_id: int | None = None) 
     return Decimal(order.volume_m3) - Decimal(db.scalar(q))
 
 
-def build_plan(db: Session, plan_date: date) -> tuple[RoutePlan, list[dict]]:
+def collect_jobs(db: Session, plan_date: date, params: dict) -> list[routing.Job]:
+    """Рейсы, которые нужно выполнить: подтверждённые заказы с доставкой, срок которых наступил."""
+    truck_cap = float(settings_store.get_all(db)["truck_capacity_m3"])
+    orders = db.scalars(select(Order).where(Order.method == DeliveryMethod.delivery,
+                                            Order.status.in_([OrderStatus.planning, OrderStatus.in_delivery]),
+                                            (Order.desired_date.is_(None)) | (Order.desired_date <= plan_date))
+                        .order_by(Order.desired_date.asc().nullslast(), Order.id)).all()
+    quarries: dict[int, list[Quarry]] = {}
+    used: dict[int, int] = {}
+    jobs: list[routing.Job] = []
+    for order in orders:
+        rest = float(remaining_m3(db, order))
+        if rest <= 0:
+            continue
+        site_id = stock.site_for_product(db, order.product_id).id
+        if site_id not in quarries:
+            quarries[site_id] = list(db.scalars(select(Quarry).where(Quarry.site_id == site_id, Quarry.is_active)
+                                                .order_by(Quarry.id)))
+        addr = order.address
+        point = (addr.lat, addr.lon) if addr and addr.lat is not None else None
+        overdue = (plan_date - order.desired_date).days if order.desired_date else 0
+        for _ in range(math.ceil(rest / truck_cap - 1e-9)):
+            vol = min(truck_cap, rest)
+            qid, d = routing.choose_quarry(point, quarries[site_id], used)
+            km = d if d is not None else float(order.distance_km or 0)
+            jobs.append(routing.Job(key=len(jobs), order_id=order.id, product_id=order.product_id, m3=vol,
+                                    km_one_way=km, quarry_id=qid, minutes=routing.trip_minutes(km, params),
+                                    overdue_days=max(overdue, 0),
+                                    meta=dict(desired=order.desired_date, number=order.number, client=order.client.name)))
+            rest -= vol
+    return jobs
+
+
+def build_plan(db: Session, plan_date: date, algorithm: str = "optimal") -> tuple[RoutePlan, list[dict]]:
     """Рассчитать черновик плана на дату. Возвращает план и список рейсов, которые не поместились в смену."""
     if db.scalar(select(RoutePlan.id).where(RoutePlan.plan_date == plan_date, RoutePlan.status == PlanStatus.approved)):
         raise HTTPException(409, "План на эту дату уже утверждён")
@@ -50,55 +83,45 @@ def build_plan(db: Session, plan_date: date) -> tuple[RoutePlan, list[dict]]:
         db.delete(old)
     db.flush()
 
-    truck_cap = settings_store.get_all(db)["truck_capacity_m3"]
     trucks = db.scalars(select(Vehicle).where(Vehicle.kind == VehicleKind.dump_truck, Vehicle.status == VehicleStatus.on_line,
                                               Vehicle.driver_id.is_not(None)).order_by(Vehicle.id)).all()
     if not trucks:
         raise HTTPException(409, "Нет самосвалов на линии с закреплённым водителем")
-    orders = db.scalars(select(Order).where(Order.method == DeliveryMethod.delivery,
-                                            Order.status.in_([OrderStatus.planning, OrderStatus.in_delivery]),
-                                            (Order.desired_date.is_(None)) | (Order.desired_date <= plan_date))
-                        .order_by(Order.desired_date.asc().nullslast(), Order.id)).all()
-    plan = RoutePlan(plan_date=plan_date, status=PlanStatus.draft)
+    params = settings_store.get_route_params(db)
+    shift_min = params["shift_h"] * 60
+    jobs = collect_jobs(db, plan_date, params)
+    ids = [t.id for t in trucks]
+    base = routing.baseline(jobs, ids, shift_min)
+    # если базовый вариант вывозит всё, поиск нужен только для выравнивания смен — хватит секунды
+    limit = params["time_limit_s"] if base.dropped else min(params["time_limit_s"], 1)
+    best = routing.optimize(jobs, ids, shift_min, limit) if algorithm == "optimal" else base
+    args = (len(ids), shift_min, params["fuel_l100"], params["fuel_price"])
+    stats = dict(optimal=best.summary(*args) if algorithm == "optimal" else None, baseline=base.summary(*args),
+                 params=params, distance=routing.provider.name, jobs=len(jobs), jobs_m3=round(sum(j.m3 for j in jobs), 1))
+
+    plan = RoutePlan(plan_date=plan_date, status=PlanStatus.draft, algorithm=algorithm,
+                     stats_json=json.dumps(stats, ensure_ascii=False, default=str))
     db.add(plan)
     db.flush()
-
-    load = {t.id: 0.0 for t in trucks}   # часы смены
-    seq = {t.id: 0 for t in trucks}
+    driver = {t.id: t.driver_id for t in trucks}
     total_km = Decimal(0)
-    unplanned: list[dict] = []
-    for order in orders:
-        rest = remaining_m3(db, order)
-        if rest <= 0:
-            continue
-        quarry = db.scalar(select(Quarry).where(Quarry.site_id == stock.site_for_product(db, order.product_id).id,
-                                                Quarry.is_active).order_by(Quarry.id))
-        d = float(order.distance_km or 0)
-        hours = trip_hours(d)
-        for _ in range(math.ceil(rest / truck_cap)):
-            vol = min(truck_cap, rest)
-            truck = min(trucks, key=lambda t: (load[t.id], t.id))
-            if load[truck.id] + hours > SHIFT_H:
-                # не помещается в смену ни у одного самосвала — копим по заказу, а не по рейсу
-                if unplanned and unplanned[-1]["order_id"] == order.id:
-                    unplanned[-1]["volume_m3"] += vol
-                    unplanned[-1]["trips"] += 1
-                else:
-                    unplanned.append({"order_id": order.id, "order_number": order.number, "client_name": order.client.name,
-                                      "volume_m3": vol, "trips": 1})
-                rest -= vol
-                continue
-            load[truck.id] += hours
-            seq[truck.id] += 1
-            km = Decimal(str(round(2 * d, 1)))
-            db.add(Trip(plan_id=plan.id, order_id=order.id, vehicle_id=truck.id, driver_id=truck.driver_id,
-                        quarry_id=quarry.id if quarry else None, seq=seq[truck.id], planned_m3=vol, distance_km=km))
+    for truck_id, route in best.routes.items():
+        for seq, j in enumerate(route, start=1):
+            km = Decimal(str(j.km))
+            db.add(Trip(plan_id=plan.id, order_id=j.order_id, vehicle_id=truck_id, driver_id=driver[truck_id],
+                        quarry_id=j.quarry_id, seq=seq, planned_m3=Decimal(str(j.m3)), distance_km=km))
             total_km += km
-            rest -= vol
     plan.total_km = total_km
-    plan.baseline_km = total_km
+    plan.baseline_km = Decimal(str(stats["baseline"]["km"]))
     db.flush()
-    return plan, unplanned
+    # не поместившееся в смену — по заказам, а не по рейсам
+    unplanned: dict[int, dict] = {}
+    for j in best.dropped:
+        u = unplanned.setdefault(j.order_id, {"order_id": j.order_id, "order_number": j.meta["number"],
+                                              "client_name": j.meta["client"], "volume_m3": 0.0, "trips": 0})
+        u["volume_m3"] += j.m3
+        u["trips"] += 1
+    return plan, list(unplanned.values())
 
 
 def move_trip(db: Session, plan: RoutePlan, trip: Trip, vehicle_id: int) -> Trip:

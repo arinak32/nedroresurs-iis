@@ -12,10 +12,12 @@ class Settings(BaseSettings):
     seed_password: str | None = None
     frontend_url: str = "http://localhost:8080"
     timezone: str = "Europe/Moscow"
-    demo_history: bool = True  # сгенерировать демонстрационную историю на пустой базе (DEMO_HISTORY=0 — не генерировать)  # часовой пояс предприятия для времени в документах
+    demo_history: bool = True  # сгенерировать демонстрационную историю на пустой базе (DEMO_HISTORY=0 — не генерировать)
     # стоянка самосвалов у карьеров (пос. Свень, Брянский район) — точка отсчёта расстояний
     base_lat: float = 53.105
     base_lon: float = 34.303
+    # сервер маршрутов OSRM (например, http://osrm:5000); пусто — расстояние по прямой × 1,3
+    osrm_url: str = ""
 
 
 settings = Settings()

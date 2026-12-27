@@ -72,12 +72,21 @@ export interface Trip {
   planned_m3: string; actual_m3: string | null; distance_km: string | null; status: TripStatus
   loaded_at: string | null; delivered_at: string | null
   wait_minutes: number; wait_reason: string | null; waiting_until: string | null
+  lat: number | null; lon: number | null
 }
 export interface Truck { id: number; name: string; driver_name: string | null; status: string }
 export interface Plan {
   id: number; plan_date: string; status: 'draft' | 'approved'; total_km: string | null; trips: Trip[]; trucks: Truck[]
   unplanned: { order_id: number; order_number: string; client_name: string; volume_m3: string; trips: number }[]; orders_count: number; blocked: number[]
+  algorithm: 'optimal' | 'baseline' | null
+  stats: { optimal: PlanSummary | null; baseline: PlanSummary; params: RouteParams; distance: string; jobs: number; jobs_m3: number } | null
+  points: { kind: 'base' | 'quarry'; name: string; lat: number; lon: number }[]
 }
+export interface PlanSummary {
+  algorithm: string; trips: number; m3: number; km: number; hours: number; utilization: number; fuel_l: number; fuel_rub: number
+  dropped: number; dropped_m3: number; overdue_left: number; solve_ms: number; max_hours: number; min_hours: number
+}
+export interface RouteParams { speed_kmh: number; shift_h: number; load_min: number; unload_min: number; fuel_l100: number; fuel_price: number; time_limit_s: number }
 export interface DriverDay { driver_name: string; vehicle_name: string | null; vehicle_model: string | null; plan_date: string; trips: Trip[] }
 
 export const patch = <T,>(url: string, body?: unknown) => request<T>('PATCH', url, body)

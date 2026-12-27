@@ -22,6 +22,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       SEED_PASSWORD: ${SEED_PASSWORD}
       DEMO_HISTORY: ${DEMO_HISTORY:-1}
+      OSRM_URL: ${OSRM_URL:-}
       TZ: Europe/Moscow  # время в документах и «сегодня» — по Москве, а не по UTC
     depends_on:
       db:
