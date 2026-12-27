@@ -7,9 +7,9 @@ import './styles.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
-import Layout, { Head, MENU } from './components/Layout'
+import Layout, { Head } from './components/Layout'
 import Login from './pages/Login'
 import Orders from './pages/Orders'
 import Stock from './pages/Stock'
@@ -17,6 +17,7 @@ import Trips from './pages/Trips'
 import Fleet from './pages/Fleet'
 import Driver from './pages/Driver'
 import Documents from './pages/Documents'
+import Clients from './pages/Clients'
 import Contracts from './pages/Contracts'
 import Settings from './pages/Settings'
 import Overview from './pages/Overview'
@@ -33,11 +34,9 @@ function Guard({ children, driver = false }: { children: React.ReactNode; driver
   return <>{children}</>
 }
 
-// разделы, которые будут сделаны на следующих этапах
-function Soon() {
-  const { pathname } = useLocation()
-  const item = MENU.find(m => m.to === pathname)
-  return <><Head title={item?.label ?? 'Раздел'} /><div className="card">Раздел в разработке — появится на следующих этапах.</div></>
+// неизвестный адрес внутри системы
+function NotFound() {
+  return <><Head title="Страница не найдена" /><div className="card">Такой страницы нет. Выберите раздел в меню слева.</div></>
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -58,7 +57,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="contracts" element={<Contracts />} />
               <Route path="settings" element={<Settings />} />
               <Route path="forecast" element={<Forecast />} />
-              <Route path="*" element={<Soon />} />
+              <Route path="clients" element={<Clients />} />
+              <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
         </BrowserRouter>

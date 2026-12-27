@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -17,8 +18,8 @@ READ = (Role.director, Role.manager, Role.accountant, Role.lawyer, Role.admin)
 EDIT = (Role.lawyer, Role.admin)
 
 
-def c_out(db: Session, c: Contract) -> ContractOut:
-    shipped = svc.shipped_m3(db, c.id)
+def c_out(db: Session, c: Contract, shipped: Decimal | None = None) -> ContractOut:
+    shipped = svc.shipped_m3(db, c.id) if shipped is None else shipped
     addr = db.get(ClientAddress, c.address_id) if c.address_id else None
     return ContractOut(id=c.id, number=c.number, client_id=c.client_id, client_name=db.get(Client, c.client_id).name,
                        product_id=c.product_id, product_name=db.get(Product, c.product_id).name, volume_m3=c.volume_m3,
@@ -44,7 +45,9 @@ def list_contracts(status: str | None = None, client_id: int | None = None, db: 
     q = select(Contract).order_by(Contract.date_to.desc())
     if client_id:
         q = q.where(Contract.client_id == client_id)
-    out = [c_out(db, c) for c in db.scalars(q)]
+    rows = list(db.scalars(q))
+    shipped = svc.shipped_by_contract(db, [c.id for c in rows])
+    out = [c_out(db, c, shipped[c.id]) for c in rows]
     return [c for c in out if not status or c.status == status]
 
 

@@ -21,16 +21,33 @@ PARAMS_EDIT = (Role.director, Role.admin)
 DOC_RU = {DocKind.waybill: "ТН", DocKind.upd: "УПД", DocKind.invoice: "Счёт"}
 
 
-def trip_out(db: Session, t: Trip) -> TripOut:
-    order = db.get(Order, t.order_id)
-    client = db.get(Client, order.client_id)
-    addr = db.get(ClientAddress, order.address_id) if order.address_id else None
-    vehicle = db.get(Vehicle, t.vehicle_id) if t.vehicle_id else None
-    driver = db.get(User, t.driver_id) if t.driver_id else None
-    quarry = db.get(Quarry, t.quarry_id) if t.quarry_id else None
+class _Refs:
+    """Справочные записи для списка рейсов, загруженные пачкой: без отдельного запроса на каждый рейс."""
+
+    def __init__(self, db: Session, trips: list[Trip]):
+        def load(model, ids):
+            ids = {i for i in ids if i}
+            return {x.id: x for x in db.scalars(select(model).where(model.id.in_(ids)))} if ids else {}
+        self.orders = load(Order, [t.order_id for t in trips])
+        self.clients = load(Client, [o.client_id for o in self.orders.values()])
+        self.addresses = load(ClientAddress, [o.address_id for o in self.orders.values()])
+        self.products = load(Product, [o.product_id for o in self.orders.values()])
+        self.vehicles = load(Vehicle, [t.vehicle_id for t in trips])
+        self.users = load(User, [t.driver_id for t in trips])
+        self.quarries = load(Quarry, [t.quarry_id for t in trips])
+
+
+def trip_out(db: Session, t: Trip, refs: "_Refs | None" = None) -> TripOut:
+    r = refs or _Refs(db, [t])
+    order = r.orders[t.order_id]
+    client = r.clients[order.client_id]
+    addr = r.addresses.get(order.address_id)
+    vehicle = r.vehicles.get(t.vehicle_id)
+    driver = r.users.get(t.driver_id)
+    quarry = r.quarries.get(t.quarry_id)
     return TripOut(id=t.id, seq=t.seq, order_id=order.id, order_number=order.number, client_name=client.name,
                    client_phone=client.phone, address=addr.address if addr else None,
-                   heavy_restricted=bool(addr and addr.heavy_restricted), product_name=db.get(Product, order.product_id).name,
+                   heavy_restricted=bool(addr and addr.heavy_restricted), product_name=r.products[order.product_id].name,
                    quarry_name=quarry.name if quarry else None, vehicle_id=t.vehicle_id,
                    vehicle_name=vehicle.name if vehicle else None, driver_name=driver.full_name if driver else None,
                    planned_m3=t.planned_m3, actual_m3=t.actual_m3, distance_km=t.distance_km, status=t.status.value,
@@ -42,8 +59,9 @@ def trip_out(db: Session, t: Trip) -> TripOut:
 def plan_out(db: Session, plan: RoutePlan, unplanned: list[dict] | None = None) -> PlanOut:
     trips = db.scalars(select(Trip).where(Trip.plan_id == plan.id).order_by(Trip.vehicle_id, Trip.seq)).all()
     trucks = db.scalars(select(Vehicle).where(Vehicle.kind == VehicleKind.dump_truck).order_by(Vehicle.id)).all()
+    refs = _Refs(db, trips)
     return PlanOut(id=plan.id, plan_date=plan.plan_date, status=plan.status.value, total_km=plan.total_km,
-                   trips=[trip_out(db, t) for t in trips], unplanned=unplanned or [],
+                   trips=[trip_out(db, t, refs) for t in trips], unplanned=unplanned or [],
                    trucks=[TruckOut(id=v.id, name=v.name, driver_name=v.driver.full_name if v.driver else None,
                                     status=v.status.value) for v in trucks],
                    orders_count=len({t.order_id for t in trips}),
@@ -117,9 +135,10 @@ def my_trips(day: date | None = None, db: Session = Depends(get_db), user: User 
         Trip.driver_id == user.id, RoutePlan.plan_date == day, RoutePlan.status == PlanStatus.approved)
         .order_by(Trip.seq)).all()
     vehicle = db.scalar(select(Vehicle).where(Vehicle.driver_id == user.id))
+    refs = _Refs(db, trips)
     return DriverDay(driver_name=user.full_name, vehicle_name=vehicle.name if vehicle else None,
                      vehicle_model=vehicle.model if vehicle else None, plan_date=day,
-                     trips=[trip_out(db, t) for t in trips])
+                     trips=[trip_out(db, t, refs) for t in trips])
 
 
 @router.post("/trips/{trip_id}/load", response_model=TripOut, summary="Отметка «погружен»")

@@ -23,6 +23,21 @@ def shipped_m3(db: Session, contract_id: int) -> Decimal:
     return Decimal(by_trips) + Decimal(by_pickup)
 
 
+def shipped_by_contract(db: Session, ids: list[int]) -> dict[int, Decimal]:
+    """То же, что shipped_m3, для многих договоров двумя запросами (список договоров)."""
+    out = {i: Decimal(0) for i in ids}
+    if not ids:
+        return out
+    for cid, v in db.execute(select(Order.contract_id, func.sum(Trip.actual_m3)).join(Order, Order.id == Trip.order_id)
+                             .where(Order.contract_id.in_(ids), Trip.status == TripStatus.delivered).group_by(Order.contract_id)):
+        out[cid] += Decimal(v or 0)
+    for cid, v in db.execute(select(Order.contract_id, func.sum(-StockMovement.volume_m3)).join(Order, Order.id == StockMovement.order_id)
+                             .where(Order.contract_id.in_(ids), StockMovement.kind == MovementKind.shipment,
+                                    StockMovement.trip_id.is_(None)).group_by(Order.contract_id)):
+        out[cid] += Decimal(v or 0)
+    return out
+
+
 def status(c: Contract, shipped: Decimal, today: date | None = None) -> str:
     today = today or date.today()
     if shipped >= c.volume_m3 or c.date_to < today:

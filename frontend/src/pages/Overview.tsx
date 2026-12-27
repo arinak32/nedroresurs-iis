@@ -182,8 +182,9 @@ function ForecastCard({ d }: { d: Dashboard }) {
         <div className="head" style={{ marginTop: 'auto' }}><span className="t small" style={{ color: 'var(--text-dark)' }}>Модель {f.model}{f.mape !== null ? ` · MAPE ${num(f.mape)} %` : ''}</span>
           <button className="btn btn-light" onClick={() => nav('/forecast')}>Открыть прогноз</button></div>
       </> : <>
-        <div style={{ fontSize: 22, fontWeight: 800, marginTop: 8 }}>Скоро</div>
-        <div style={{ color: 'var(--text-dark)' }}>Модуль прогноза рассчитает спрос по месяцам и рекомендуемую добычу на каждом карьере. Появится на этапе 7.</div>
+        <div style={{ fontSize: 22, fontWeight: 800, marginTop: 8 }}>Не утверждён</div>
+        <div style={{ color: 'var(--text-dark)' }}>Постройте прогноз спроса и план добычи на экране «Прогноз» — после утверждения директором он появится здесь.</div>
+        <button className="btn btn-light" style={{ marginTop: 'auto', alignSelf: 'flex-start' }} onClick={() => nav('/forecast')}>Открыть прогноз</button>
       </>}
     </div>
   )

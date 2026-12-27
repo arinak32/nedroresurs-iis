@@ -10,3 +10,5 @@ osrm-data/
 backups/
 frontend/package-lock.json
 catboost_info/
+e2e/.venv/
+.coverage

@@ -23,12 +23,13 @@ services:
       SEED_PASSWORD: ${SEED_PASSWORD}
       DEMO_HISTORY: ${DEMO_HISTORY:-1}
       OSRM_URL: ${OSRM_URL:-}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
       TZ: Europe/Moscow  # время в документах и «сегодня» — по Москве, а не по UTC
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
 
   frontend:
     build: ./frontend
@@ -36,7 +37,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
 
 volumes:
   pgdata:

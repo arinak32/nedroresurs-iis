@@ -146,7 +146,7 @@ export default function NewOrder({ onClose, onCreated }: { onClose: () => void; 
   )
 }
 
-function NewClient({ onClose, onCreated }: { onClose: () => void; onCreated: (c: Client) => void }) {
+export function NewClient({ onClose, onCreated }: { onClose: () => void; onCreated: (c: Client) => void }) {
   const [f, setF] = useState({ name: '', inn: '', client_type: 'construction', address: '', distance_km: '', heavy_restricted: false })
   const [err, setErr] = useState('')
   const save = async () => {

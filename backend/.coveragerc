@@ -1,0 +1,10 @@
+[run]
+source = app
+omit =
+    app/generate_history.py
+    app/routing_eval.py
+    app/demo_peak_day.py
+    app/seed.py
+
+[report]
+skip_empty = true

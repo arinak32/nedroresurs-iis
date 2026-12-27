@@ -92,6 +92,50 @@ class ClientOut(ORM):
     addresses: list[AddressOut]
 
 
+class ClientRow(BaseModel):
+    """Строка списка клиентов: реквизиты и показатели работы с клиентом."""
+    id: int
+    name: str
+    inn: str | None
+    client_type: ClientType
+    phone: str | None
+    addresses_count: int
+    orders_count: int
+    volume_year_m3: Decimal          # заказано за последние 12 месяцев (без отменённых)
+    last_order: date | None
+    active_contracts: int
+    debt: Decimal                    # неоплаченные счета и УПД
+
+
+class ClientOrderShort(BaseModel):
+    id: int
+    number: str | None
+    created: date
+    volume_m3: Decimal
+    method: DeliveryMethod
+    status: OrderStatus
+    amount: Decimal
+
+
+class ClientCard(ClientRow):
+    kpp: str | None
+    email: str | None
+    legal_address: str | None
+    addresses: list[AddressOut]
+    orders: list[ClientOrderShort]
+    contracts: list[dict]
+
+
+class ClientUpdate(BaseModel):
+    name: str = Field(min_length=2)
+    inn: str | None = Field(default=None, pattern=r"^\d{10}(\d{2})?$")
+    kpp: str | None = Field(default=None, pattern=r"^\d{9}$")
+    client_type: ClientType
+    phone: str | None = None
+    email: str | None = None
+    legal_address: str | None = None
+
+
 class QuoteOut(BaseModel):
     distance_km: Decimal | None
     price_m3: Decimal

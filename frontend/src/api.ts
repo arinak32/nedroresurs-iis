@@ -169,3 +169,15 @@ export interface ForecastView {
   plan?: { month: string; demand: number; stock_start: number; production: number; stock_end: number; shortage: number; notes: string[]; quarries: { id: number; name: string; volume: number }[] }[]
 }
 export interface PlanParams { safety_days: number; holding: number; quarries: { quarry_id: number; cap_per_shift: number; cost_m3: number }[] }
+
+// ── клиенты (этап 9)
+export type ClientType = 'road' | 'construction' | 'concrete' | 'private' | 'other'
+export interface ClientRow {
+  id: number; name: string; inn: string | null; client_type: ClientType; phone: string | null; addresses_count: number
+  orders_count: number; volume_year_m3: string; last_order: string | null; active_contracts: number; debt: string
+}
+export interface ClientCard extends ClientRow {
+  kpp: string | null; email: string | null; legal_address: string | null; addresses: Address[]
+  orders: { id: number; number: string | null; created: string; volume_m3: string; method: 'delivery' | 'pickup'; status: OrderStatus; amount: string }[]
+  contracts: { id: number; number: string; date_to: string; volume_m3: number; shipped_m3: number }[]
+}
